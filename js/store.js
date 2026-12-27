@@ -1,5 +1,5 @@
-// The only file that saves or changes account data. Every page calls Store.*, never localStorage.
-// To go live, keep these method names and replace their insides with Supabase calls (see README.md).
+// Demo version of Store: keeps everything in this browser, so the site works with no backend.
+// js/store-supabase.js has the same methods and takes over once Supabase is set up (see README.md).
 {
 const KEY = 'casino-demo-v1', DAY = 864e5, C = CONFIG;
 let mem = null, subs = [];
@@ -28,7 +28,14 @@ const blank = (email, name) => ({ id: uid(), email, name, created: Date.now(), c
 const newFair = async () => { const server = Fair.seed(); return { server, hash: await Fair.sha(server), client: Fair.seed(6), nonce: 0, last: null }; };
 const random = async (u, n) => { const f = u.fair, nonce = f.nonce++; return { floats: await Fair.floats(f.server, f.client, nonce, n), nonce }; };
 
+const pay = (u, id, amount) => { const b = u.bets.find(b => b.id === id), p = money(amount); if (b) b.pay = p; credit(u, p, b?.coin); u.loss -= p; return p; };
+const sync = u => {
+  const r = u.open?.crash; if (!r) return null; const t = (Date.now() - r.t) / 1000, m = Math.exp(Math.min(100, t * .16)), end = out => { delete u.open.crash; return { done: true, id: r.id, point: r.point, out, pay: pay(u, r.id, r.stake * (out || 0)) }; };
+  return r.auto && r.auto <= r.point && m >= r.auto ? end(r.auto) : m >= r.point ? end(null) : { done: false, id: r.id, elapsed: t };
+};
+
 window.Store = {
+  init: async () => { },
   RARITY: rarity, WORTH: worth, PACK_COST: 1500,
   CASES: [
     { id: 'starter', name: 'Starter case', cost: 2000, a: '#12c98a', b: '#056a63', items: [{ w: 45, points: 800 }, { w: 30, points: 1800 }, { w: 14, usd: 3 }, { w: 9.5, packs: 2 }, { w: 1.5, prize: 'sealed' }] },
@@ -38,17 +45,19 @@ window.Store = {
   onChange: f => subs.push(f),
   get user() { return me(); },
   coin: cfg,
-  usd: (u = me()) => u ? (u.bal[u.coin] || 0) * cfg(u.coin).rate : 0,
-  total: () => me() ? sum(me()) : 0,
+  usd: (u = me()) => u ? Math.max(0, (u.bal[u.coin] || 0) * cfg(u.coin).rate - (Store.hold[u.coin] || 0)) : 0,
+  total: () => me() ? Math.max(0, sum(me()) - Object.values(Store.hold).reduce((a, b) => a + b, 0)) : 0,
   level: () => me() ? level(me()) : 0,
 
   /* ----- accounts ----- */
-  async signUp({ email, name, password, adult }) {
-    email = email.trim().toLowerCase(); name = name.trim();
+  checkSignUp({ email, name, password, adult }) {
     if (!/^\S+@\S+\.\S+$/.test(email)) fail('Enter a full email address, like name@example.com.');
     if (!/^[\w-]{3,16}$/.test(name)) fail('Usernames are 3 to 16 letters, numbers, - or _.');
     if (password.length < 8) fail('Use at least 8 characters for the password.');
     if (!adult) fail(`Confirm that you are ${C.minAge} or older to continue.`);
+  },
+  async signUp({ email, name, password, adult }) {
+    email = email.trim().toLowerCase(); name = name.trim(); this.checkSignUp({ email, name, password, adult });
     if (Object.values(mem.users).some(u => u.email === email)) fail('That email already has an account. Log in instead.');
     if (Object.values(mem.users).some(u => u.name.toLowerCase() === name.toLowerCase())) fail('That username is taken. Try another.');
     const u = blank(email, name); u.salt = Fair.seed(8); u.hash = await Fair.sha(u.salt + password); u.fair = await newFair();
@@ -104,24 +113,41 @@ window.Store = {
     u.bal[coin] = Math.max(0, u.bal[coin] - usd / cfg(coin).rate); log(u, 'Withdrawal', -usd, coin, net, 'Pending'); save();
   },
 
-  /* ----- betting: placeBet takes the stake, settle pays the result ----- */
-  async placeBet(game, stake, n) {
-    const u = need(); stake = money(+stake);
+  /* ----- games: play() takes the stake and decides the result; landed() shows the winnings ----- */
+  hold: {},
+  async play(game, stake, o = {}) {
+    const u = need(); stake = money(+stake); u.open ||= {};
     if (u.breakUntil > Date.now()) fail(`You're on a break until ${new Date(u.breakUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`);
-    if (!(stake >= 0.1)) fail('The smallest bet is $0.10.');
+    if (!(stake >= 0)) fail('Enter a bet of $0 or more.');
+    if (stake > 10000) fail('The biggest bet is $10,000.');
+    if (game === 'crash') sync(u);
+    if (u.open[game]) fail('Finish your open round first.');
     if (stake > this.usd(u) + 0.004) fail(`Not enough ${u.coin}. Deposit or switch coins.`);
     u.bal[u.coin] = Math.max(0, u.bal[u.coin] - stake / cfg(u.coin).rate);
-    const r = await random(u, n), bet = { id: uid(), t: Date.now(), game, stake, pay: 0, coin: u.coin, nonce: r.nonce };
+    const { floats: f, nonce } = await random(u, game === 'plinko' ? 12 : game === 'mines' ? o.count : 1), bet = { id: uid(), t: Date.now(), game, stake, pay: 0, coin: u.coin, nonce };
     u.bets.unshift(bet); u.bets.length = Math.min(u.bets.length, 100);
     u.xp += stake; u.points += Math.round(stake * C.pointsPerUsd); u.loss += stake;
     let unlocked = 0;
     if (u.bonus) { u.bonus.done += stake; if (u.bonus.done >= u.bonus.need) { unlocked = u.bonus.amount; credit(u, unlocked); log(u, 'Bonus', unlocked, u.coin, 'Welcome match'); u.bonus = null; } }
-    save(); return { id: bet.id, floats: r.floats, unlocked };
+    let r = { id: bet.id, coin: u.coin, unlocked };
+    if (game === 'dice') { const roll = Fair.dice(f[0]), mult = roll >= o.over ? Fair.diceMult(o.over) : 0; Object.assign(r, { roll, mult, pay: pay(u, bet.id, stake * mult) }); }
+    if (game === 'plinko') { const path = Fair.plinko(f), slot = path.reduce((a, b) => a + b, 0), mult = Fair.plinkoMults[slot]; Object.assign(r, { path, slot, mult, pay: pay(u, bet.id, stake * mult) }); }
+    if (game === 'mines') u.open.mines = { id: bet.id, stake, mines: Fair.mines(f, o.count), count: o.count, opened: [], mult: 1 };
+    if (game === 'crash') u.open.crash = { id: bet.id, stake, auto: o.auto || null, point: Fair.crash(f[0]), t: Date.now() };
+    if (r.pay) this.hold[r.coin] = (this.hold[r.coin] || 0) + r.pay;
+    save(); return r;
   },
-  settle(id, pay) {
-    const u = need(), b = u.bets.find(b => b.id === id); if (!b || b.done) return;
-    b.done = true; b.pay = money(pay); credit(u, b.pay, b.coin); u.loss -= b.pay; save();
+  landed(r) { if (r.pay) this.hold[r.coin] = Math.max(0, this.hold[r.coin] - r.pay); save(); },
+  async minesOpen(cell) {
+    const u = need(), r = u.open?.mines; if (!r) fail('Place a bet first.'); if (r.opened.includes(cell)) fail('Pick another tile.');
+    const end = (mult, mine) => { delete u.open.mines; const p = pay(u, r.id, r.stake * mult); save(); return { done: true, mine, mines: r.mines, mult, pay: p }; };
+    if (r.mines.includes(cell)) return end(0, true);
+    r.opened.push(cell); r.mult = Fair.minesMult(r.count, r.opened.length); if (r.opened.length === 25 - r.count) return end(r.mult, false);
+    save(); return { done: false, mine: false, mult: r.mult, next: Fair.minesMult(r.count, r.opened.length + 1) };
   },
+  async minesCash() { const u = need(), r = u.open?.mines; if (!r?.opened.length) fail('Open a tile first.'); delete u.open.mines; const p = pay(u, r.id, r.stake * r.mult); save(); return { done: true, mines: r.mines, mult: r.mult, pay: p }; },
+  async crashPoll() { const r = sync(need()); if (r?.done) save(); return r; },
+  async crashCash() { const u = need(), s = sync(u); if (!s || s.done) { save(); return s; } const r = u.open.crash, out = Math.min(r.point, Math.floor(Math.exp((Date.now() - r.t) / 1000 * .16) * 100) / 100); delete u.open.crash; const p = pay(u, r.id, r.stake * out); save(); return { done: true, id: r.id, point: r.point, out, pay: p }; },
 
   /* ----- rewards ----- */
   async openPack() {
@@ -145,6 +171,7 @@ window.Store = {
     u.points -= p.pts; this._keep(u, id); save();
   },
   swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0 || u.vault[i].state !== 'Kept') return 0; const w = Math.round(u.vault[i].worth); u.points += w; u.vault.splice(i, 1); save(); return w; },
+  swapMany(ids) { return ids.reduce((s, i) => s + this.swap(i), 0); },
   ship(id) { const v = need().vault.find(v => v.id === id); if (v) v.state = 'Shipping requested'; save(); },
 
   /* ----- bonuses ----- */
@@ -158,8 +185,8 @@ window.Store = {
   promo(code) { const u = need(), k = code.trim().toUpperCase(), r = Object.hasOwn(C.promos, k) ? C.promos[k] : null; if (!r) fail("That code isn't valid. Check the spelling."); if (u.promos.includes(k)) fail('You already used that code.'); u.promos.push(k); grant(u, r, 'Code ' + k); save(); return r; },
 
   /* ----- fairness, limits, demo tools ----- */
-  setClient(s) { const u = need(); if (!s.trim()) fail('Enter a client seed.'); u.fair.client = s.trim().slice(0, 40); u.fair.nonce = 0; save(); },
-  async rotate() { const u = need(), old = u.fair; u.fair = await newFair(); u.fair.client = old.client; u.fair.last = { server: old.server, hash: old.hash, client: old.client, bets: old.nonce }; save(); },
+  setClient(s) { const u = need(); if (!s.trim()) fail('Enter a client seed.'); u.fair.client = s.trim().slice(0, 40); save(); },
+  async rotate() { const u = need(), old = u.fair; sync(u); if (u.open?.mines || u.open?.crash) fail('Finish your open round before revealing the seed.'); u.fair = await newFair(); u.fair.client = old.client; u.fair.last = { server: old.server, hash: old.hash, client: old.client, bets: old.nonce }; save(); },
   setLimit(n) { const u = need(); u.limit = n > 0 ? Math.floor(n) : null; save(); },
   takeBreak(h) { need().breakUntil = Date.now() + h * 36e5; save(); },
   demo(what) { const u = need(); if (what === 'points') u.points += 50000; if (what === 'timers') { u.wheelDay = null; u.cashAt = 0; u.breakUntil = 0; if (u.streak.day === today()) u.streak.day = today(Date.now() - DAY); } save(); },

@@ -13,12 +13,14 @@ window.Fair = {
     }
     return out;
   },
-  // Turning random numbers into game results (1% house edge on each game).
-  crash: f => Math.max(1, Math.floor(99 / (1 - f)) / 100),
+  // Turning random numbers into game results. k is 99 with a 1% house edge.
+  k: () => Math.round((1 - CONFIG.edge) * 10000) / 100,
+  crash: f => Math.min(1e6, Math.max(1, Math.floor(Fair.k() / (1 - f)) / 100)),
   dice: f => Math.floor(f * 10000) / 100,
   plinko: fs => fs.slice(0, 12).map(f => (f < 0.5 ? 0 : 1)),
   mines(fs, count) { const c = Array.from({ length: 25 }, (_, i) => i), out = []; for (let i = 0; i < count; i++) out.push(c.splice(Math.floor(fs[i] * c.length), 1)[0]); return out; },
-  minesMult(count, open) { let m = 0.99; for (let i = 0; i < open; i++) m *= (25 - i) / (25 - count - i); return open ? Math.floor(m * 100) / 100 : 1; },
+  minesMult(count, open) { let m = Fair.k() / 100; for (let i = 0; i < open; i++) m *= (25 - i) / (25 - count - i); return open ? Math.floor(m * 100) / 100 : 1; },
+  diceMult: over => Math.floor(Fair.k() * 100 / (100 - over) + 1e-9) / 100,
   plinkoMults: [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33],
   pick(f, items) { const t = items.reduce((s, i) => s + i.w, 0); let x = f * t; for (const i of items) if ((x -= i.w) < 0) return i; return items[items.length - 1]; },
 };

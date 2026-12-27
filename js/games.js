@@ -1,12 +1,14 @@
-// Four example games. Each one: take the bet with Store.placeBet, animate, then Store.settle.
+// Four games. Store decides every result; this file only animates it.
 {
 const $ = (s, r = document) => r.querySelector(s), usd = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const wait = ms => new Promise(r => setTimeout(r, FX.calm ? Math.min(ms, 60) : ms));
-const betBox = `<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0.1" step="0.1" value="5"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button></span></label>`;
+const betBox = `<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0" step="any" value="5"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button><button type="button" data-free class="free">Free</button></span></label>`;
 const canvas = st => { const c = $('canvas', st), g = c.getContext('2d'), d = Math.min(2, devicePixelRatio || 1); const r = st.getBoundingClientRect(); c.width = r.width * d; c.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); return [g, r.width, r.height]; };
 const stake = () => +$('#stake').value;
-const bet = async (id, n) => { if (!Store.user) { App.auth('signup'); return null; } try { const b = await Store.placeBet(id, stake(), n); if (b.unlocked) { App.toast(`Bonus unlocked: ${usd(b.unlocked)}`); FX.burst(100); } return b; } catch (e) { App.toast(e.message); return null; } };
-const finish = (b, s, m) => { Store.settle(b.id, s * m); if (m > 1) { FX.win(m >= 5); FX.burst(Math.min(140, 24 + m * 8), $('.stage')); } else FX.lose(); };
+const worth = (s, m) => s > 0 ? usd(s * m) : 'free bet'; // $0 bets play the same, they just pay nothing
+const bet = async (id, o) => { if (!Store.user) { App.auth('signup'); return null; } try { const b = await Store.play(id, stake(), o); if (b.unlocked > 0) { App.toast(`Bonus unlocked: ${usd(+b.unlocked)}`); FX.burst(100); } return b; } catch (e) { App.toast(e.message); return null; } };
+const cheer = m => { if (m > 1) { FX.win(m >= 5); FX.burst(Math.min(140, 24 + m * 8), $('.stage')); } else FX.lose(); };
+const finish = r => { Store.landed(r); cheer(r.mult); };
 const hist = []; const addHist = (m, ok) => { hist.unshift([m, ok]); hist.length = Math.min(5, hist.length); const h = $('.hist'); if (h) h.innerHTML = hist.map(x => `<span class="${x[1] ? 'good' : 'soft'}">${x[0]}</span>`).join(''); };
 
 const GEM = '<svg viewBox="-22 -22 44 44"><path d="M-20-8-10-20h20L20-8 0 20z" fill="#7dffd4"/><path d="M-20-8H20L0 20z" fill="#12d98a"/><path d="M-9-8H9L0 20zM-10-20 0-8-20-8z" fill="#d8fff1"/></svg>';
@@ -32,30 +34,27 @@ const games = {
       };
       const show = (m, t, c = '') => { $('#mult').innerHTML = `<span class="${c}">${m.toFixed(2)}×</span><small class="${c || 'soft'}">${t}</small>`; };
       paint(1);
-      const cash = m => { if (!live || live.out) return; live.out = m; finish(live.b, live.s, m); btn.disabled = true; btn.textContent = `Cashed out ${usd(live.s * m)}`; };
-      return async () => {
-        if (live) return cash(live.m);
-        const s = stake(), auto = Math.max(1.01, +$('#auto').value || Infinity); btn.disabled = true;
-        const b = await bet('crash', 1); btn.disabled = false; if (!b || !alive()) return;
-        const end = Fair.crash(b.floats[0]); live = { b, s, m: 1 }; const t0 = performance.now();
+      // The server knows the crash point and never sends it early. We draw the curve and ask twice a second.
+      const over = r => { if (!live || live.end) return; live.end = r; live.m = r.out || r.point; if (r.out) { cheer(r.out); btn.disabled = true; btn.textContent = `Cashed out ${live.s > 0 ? usd(+r.pay) : 'free bet'}`; } };
+      const start = (id, s, elapsed) => {
+        const L = live = { id, s, m: 1, t0: performance.now() - elapsed * 1000, end: null }; btn.disabled = false;
+        const poll = async () => { if (live !== L || L.end || !alive()) return; const a = performance.now(); try { const r = await Store.crashPoll(); if (r?.done) over(r); else if (r) L.t0 = (a + performance.now()) / 2 - r.elapsed * 1000 + 250; else L.end = { point: L.m, out: null }; } catch { } setTimeout(poll, 350); }; setTimeout(poll, 60);
         const step = t => {
-          if (!alive()) return;
-          let m = Math.min(end, Math.exp(Math.max(0, t - t0) / 1000 * .16)); live.m = Math.floor(m * 100) / 100;
-          if (!live.out && auto <= end && m >= auto) cash(auto);
-          if (m >= end) {
-            paint(end, 'bust'); show(end, live.out ? `You cashed out at ${live.out.toFixed(2)}×` : 'Crashed', live.out ? 'good' : 'bad');
-            if (!live.out) finish(b, s, 0); addHist(end.toFixed(2) + '×', end >= 2); live = null; btn.disabled = false; btn.textContent = 'Place bet'; return;
-          }
-          paint(m); show(m, live.out ? `Cashed out at ${live.out.toFixed(2)}×` : 'Flying', live.out ? 'good' : '');
-          if (!live.out) btn.textContent = `Cash out ${usd(s * live.m)}`;
-          requestAnimationFrame(step);
+          if (!alive() || live !== L) return; const e = L.end; let m = Math.exp(Math.max(0, t - L.t0) / 1000 * .16);
+          if (e && (!e.out || m >= e.point || m >= e.out * 1.5)) { const p = +e.point; paint(Math.max(1.01, p), 'bust'); show(p, e.out ? `You cashed out at ${(+e.out).toFixed(2)}×` : 'Crashed', e.out ? 'good' : 'bad'); if (!e.out) FX.lose(); addHist(p.toFixed(2) + '×', p >= 2); live = null; btn.disabled = false; btn.textContent = 'Place bet'; return; }
+          paint(Math.max(1.001, m)); show(m, e ? `Cashed out at ${(+e.out).toFixed(2)}×` : 'Flying', e ? 'good' : ''); if (!e) btn.textContent = `Cash out ${worth(s, Math.floor(m * 100) / 100)}`; requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
+      };
+      const o = Store.user?.open?.crash; if (o) start(o.id, +o.stake, o.t ? (Date.now() - o.t) / 1000 : +o.elapsed);
+      return async () => {
+        if (live) { if (live.end) return; btn.disabled = true; try { const r = await Store.crashCash(); if (r) over(r); } catch (e) { App.toast(e.message); if (live && !live.end) btn.disabled = false; } return; }
+        const s = stake(), a = Math.floor(+$('#auto').value * 100) / 100; btn.disabled = true; const b = await bet('crash', { auto: a >= 1.01 ? a : null }); btn.disabled = false; if (b && alive()) start(b.id, s, 0);
       };
     },
   },
   plinko: {
-    ctl: '<p class="soft small">12 rows. Edge slots pay up to 33×. You can drop several balls at once.</p>',
+    ctl: '<p class="soft small">12 rows. Edge slots pay the most. You can drop several balls at once.</p>',
     stage: '<canvas></canvas><div class="hist"></div>',
     go(st, btn, alive) {
       const balls = []; let on = false, hit = -1, hitT = 0; const M = Fair.plinkoMults, col = m => m >= 10 ? '#ff3d6e' : m >= 2 ? '#ff8a2b' : m >= 1 ? '#ffc83d' : '#6b5cc8';
@@ -67,41 +66,52 @@ const games = {
         for (const b of [...balls]) {
           const p = (now - b.t) / (FX.calm ? 25 : 170), k = Math.floor(p), f = p - k;
           if (k !== b.k) { b.k = k; if (k < 12) FX.tick(); }
-          if (k >= 12) { balls.splice(balls.indexOf(b), 1); hit = b.slot; hitT = now; finish(b.b, b.s, M[b.slot]); addHist(M[b.slot] + '×', M[b.slot] >= 1); continue; }
+          if (k >= 12) { balls.splice(balls.indexOf(b), 1); hit = b.slot; hitT = now; finish(b.r); addHist(M[b.slot] + '×', M[b.slot] >= 1); continue; }
           const pos = n => b.path.slice(0, n).reduce((a, d) => a + (d ? .5 : -.5), 0), x = x0 + (pos(k) + (pos(k + 1) - pos(k)) * f) * sp, y = y0 + (k - .35 + f * f * 1.35 - f * .35) * sp - Math.sin(f * Math.PI) * sp * .18;
           g.fillStyle = '#0006'; g.beginPath(); g.arc(x + 2, y + 4, sp * .25, 0, 7); g.fill(); g.fillStyle = '#ff3d8b'; g.beginPath(); g.arc(x, y, sp * .25, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - sp * .08, y - sp * .08, sp * .07, 0, 7); g.fill();
         }
         if (balls.length || now - hitT < 400) requestAnimationFrame(frame); else on = false;
       };
       frame();
-      return async () => { if (balls.length > 11) return; const s = stake(), b = await bet('plinko', 12); if (!b || !alive()) return; const path = Fair.plinko(b.floats); balls.push({ b, s, path, slot: path.reduce((a, c) => a + c, 0), t: performance.now(), k: -1 }); if (!on) { on = true; frame(); } };
+      let sending = 0;
+      return async () => { if (balls.length + sending > 11) return; sending++; const r = await bet('plinko'); sending--; if (!r) return; if (!alive()) return Store.landed(r); balls.push({ r, path: r.path, slot: r.slot, t: performance.now(), k: -1 }); if (!on) { on = true; frame(); } };
     },
   },
   mines: {
     ctl: `<label class="f" for="mc">Mines<select id="mc">${[1, 3, 5, 8, 12, 18, 24].map(n => `<option${n === 3 ? ' selected' : ''}>${n}</option>`).join('')}</select></label><p id="mi" class="soft small">Find gems to raise the payout. Hit a mine and the bet is gone.</p>`,
     stage: `<div class="mines">${Array.from({ length: 25 }, (_, i) => `<button type="button" data-c="${i}" disabled aria-label="Tile ${i + 1}"></button>`).join('')}</div>`,
     go(st, btn, alive) {
-      let r = null; const cells = [...st.querySelectorAll('[data-c]')];
-      const end = (m, boom) => { cells.forEach((c, i) => { c.disabled = true; if (!c.classList.contains('open')) { c.innerHTML = r.mines.includes(i) ? MINE : GEM; c.classList.add('dim'); } }); finish(r.b, r.s, m); $('#mi').textContent = boom ? 'Boom. That tile was a mine.' : `You won ${usd(r.s * m)} at ${m.toFixed(2)}×.`; r = null; btn.textContent = 'Place bet'; btn.disabled = false; $('#mc').disabled = false; };
-      st.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (!c || !r || c.classList.contains('open')) return; const i = +c.dataset.c; c.classList.add('open'); c.disabled = true; if (r.mines.includes(i)) { c.innerHTML = MINE; return end(0, 1); } c.innerHTML = GEM; r.n++; FX.tap(); const m = Fair.minesMult(r.mines.length, r.n), left = 25 - r.mines.length - r.n; if (!left) return end(m); btn.disabled = false; btn.textContent = `Cash out ${usd(r.s * m)}`; $('#mi').textContent = `${m.toFixed(2)}× now. Next gem pays ${Fair.minesMult(r.mines.length, r.n + 1).toFixed(2)}×.`; });
-      return async () => { if (r) return r.n && end(Fair.minesMult(r.mines.length, r.n)); const s = stake(), n = +$('#mc').value; btn.disabled = true; const b = await bet('mines', n); if (!b || !alive()) { btn.disabled = false; return; } r = { b, s, n: 0, mines: Fair.mines(b.floats, n) }; cells.forEach(c => { c.className = ''; c.innerHTML = ''; c.disabled = false; }); $('#mc').disabled = true; btn.textContent = 'Pick a tile'; };
+      let r = null, busy = false; const cells = [...st.querySelectorAll('[data-c]')];
+      const end = e => { cells.forEach((c, i) => { c.disabled = true; if (!c.classList.contains('open')) { c.innerHTML = e.mines.includes(i) ? MINE : GEM; c.classList.add('dim'); } }); cheer(e.mult); $('#mi').textContent = e.mine ? 'Boom. That tile was a mine.' : `${r.s > 0 ? `You won ${usd(+e.pay)}` : 'Free bet finished'} at ${(+e.mult).toFixed(2)}×.`; r = null; btn.textContent = 'Place bet'; btn.disabled = false; $('#mc').disabled = false; };
+      const status = (m, next) => { btn.disabled = false; btn.textContent = `Cash out ${worth(r.s, m)}`; $('#mi').textContent = `${m.toFixed(2)}× now. Next gem pays ${next.toFixed(2)}×.`; };
+      const begin = s => { r = { s }; cells.forEach(c => { c.className = ''; c.innerHTML = ''; c.disabled = false; }); $('#mc').disabled = true; btn.disabled = true; btn.textContent = 'Pick a tile'; };
+      const o = Store.user?.open?.mines; if (o) { begin(+o.stake); if (![...$('#mc').options].some(x => +x.value === o.count)) $('#mc').add(new Option(o.count)); $('#mc').value = o.count; o.opened.forEach(i => { cells[i].classList.add('open'); cells[i].disabled = true; cells[i].innerHTML = GEM; }); if (o.opened.length) status(+o.mult, Fair.minesMult(o.count, o.opened.length + 1)); }
+      st.addEventListener('click', async e => {
+        const c = e.target.closest('[data-c]'); if (!c || !r || busy || c.classList.contains('open')) return; busy = true;
+        try { const x = await Store.minesOpen(+c.dataset.c); if (!alive()) return; c.classList.add('open'); c.disabled = true; c.innerHTML = x.mine ? MINE : GEM; if (!x.mine) FX.tap(); if (x.done) end(x); else status(+x.mult, +x.next); } catch (x) { App.toast(x.message); } finally { busy = false; }
+      });
+      return async () => {
+        if (busy) return; busy = true; btn.disabled = true;
+        try { if (r) { const x = await Store.minesCash(); if (alive()) end(x); } else { const s = stake(), b = await bet('mines', { count: +$('#mc').value }); if (b && alive()) begin(s); else btn.disabled = false; } } catch (x) { App.toast(x.message); btn.disabled = false; } finally { busy = false; }
+      };
     },
   },
   dice: {
     ctl: '<p class="soft small">Drag the slider. You win when the roll lands in the green.</p>',
-    stage: `<div class="hist"></div><div class="dice"><div class="big" id="roll">50.00</div><div class="track" style="--t:50%"><span class="mark num" style="left:50%">50.00</span><input id="tg" type="range" min="2" max="97" value="50" aria-label="Roll over"></div><div class="facts"><div>Roll over<b id="d1"></b></div><div>Pays<b id="d2"></b></div><div>Win chance<b id="d3"></b></div></div></div>`,
+    stage: `<div class="hist"></div><div class="dice"><div class="big" id="roll">50.00</div><div class="track" style="--t:50%"><span class="mark num" style="left:50%">50.00</span><input id="tg" type="range" min="2" max="97" value="50" aria-label="Roll over"></div><div class="facts"><div>Roll at least<b id="d1"></b></div><div>Pays<b id="d2"></b></div><div>Win chance<b id="d3"></b></div></div></div>`,
     go(st, btn, alive) {
-      const tg = $('#tg'), mult = () => Math.floor(9900 / (100 - tg.value)) / 100, up = () => { $('.track').style.setProperty('--t', tg.value + '%'); $('#d1').textContent = tg.value; $('#d2').textContent = mult().toFixed(2) + '×'; $('#d3').textContent = 100 - tg.value + '%'; }; tg.oninput = up; up();
-      return async () => { const s = stake(), t = +tg.value, m = mult(); btn.disabled = true; const b = await bet('dice', 1); if (b && alive()) { const v = Fair.dice(b.floats[0]), ok = v > t; $('.mark').style.left = v + '%'; $('.mark').textContent = v.toFixed(2); for (let i = 0; i < 8 && alive(); i++) { $('#roll').textContent = (Math.random() * 100).toFixed(2); FX.tick(); await wait(50); } if (alive()) { $('#roll').textContent = v.toFixed(2); $('#roll').className = 'big ' + (ok ? 'good' : 'bad'); addHist(v.toFixed(2), ok); } finish(b, s, ok ? m : 0); } btn.disabled = false; };
+      const tg = $('#tg'), mult = () => Fair.diceMult(+tg.value), up = () => { $('.track').style.setProperty('--t', tg.value + '%'); $('#d1').textContent = tg.value; $('#d2').textContent = mult().toFixed(2) + '×'; $('#d3').textContent = 100 - tg.value + '%'; }; tg.oninput = up; up();
+      return async () => { btn.disabled = true; const r = await bet('dice', { over: +tg.value }); if (r) { const v = +r.roll, ok = r.mult > 0; if (alive()) { $('.mark').style.left = v + '%'; $('.mark').textContent = v.toFixed(2); } for (let i = 0; i < 8 && alive(); i++) { $('#roll').textContent = (Math.random() * 100).toFixed(2); FX.tick(); await wait(50); } if (alive()) { $('#roll').textContent = v.toFixed(2); $('#roll').className = 'big ' + (ok ? 'good' : 'bad'); addHist(v.toFixed(2), ok); finish(r); } else Store.landed(r); } btn.disabled = false; };
     },
   },
 };
+const plinkoBack = () => { let c = 1, t = 0; for (let i = 0; i <= 12; i++) { t += c * Fair.plinkoMults[i]; c = c * (12 - i) / (i + 1); } return +(t / 40.96).toFixed(1); };
 window.Games = {
-  html: id => `<div class="play"><div class="ctl">${betBox}${games[id].ctl}<button id="gobet" class="btn go wide" type="button">${id === 'plinko' ? 'Drop ball' : id === 'dice' ? 'Roll' : 'Place bet'}</button><p class="soft small">Play money. Each game keeps a 1% edge${id === 'crash' ? ' and can crash instantly' : ''}.</p></div><div class="stage">${games[id].stage}</div></div>`,
+  html: id => `<div class="play"><div class="ctl">${betBox}${games[id].ctl}<button id="gobet" class="btn go wide" type="button">${id === 'plinko' ? 'Drop ball' : id === 'dice' ? 'Roll' : 'Place bet'}</button><p class="soft small">Play money. Bet $0 to play free: nothing to lose, nothing to win. ${id === 'plinko' ? `This board pays back ${plinkoBack()}% on average.` : `The house keeps ${+(CONFIG.edge * 100).toFixed(2)}% on average.`}</p></div><div class="stage">${games[id].stage}</div></div>`,
   mount(id) {
     hist.length = 0; const st = $('.stage'), btn = $('#gobet'), alive = () => st.isConnected, act = games[id].go(st, btn, alive);
     btn.onclick = act; const have = () => { const h = $('#have'); if (h) h.textContent = Store.user ? usd(Store.usd()) : ''; }; have(); this.have = have;
-    $('.amt').addEventListener('click', e => { const m = e.target.dataset.m; if (m) { $('#stake').value = Math.max(.1, Math.round(stake() * m * 100) / 100); FX.tap(); } });
+    $('.amt').addEventListener('click', e => { const m = e.target.dataset.m; if ('free' in e.target.dataset) { $('#stake').value = 0; FX.tap(); } if (m) { $('#stake').value = Math.round(stake() * m * 100) / 100; FX.tap(); } });
   },
   have() { },
 };

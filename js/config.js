@@ -1,7 +1,11 @@
 // White-label settings. Change the name here; change the colours at the top of css/style.css.
 window.CONFIG = {
   name: 'Your Casino',
+  // Real accounts are on. Clear both values to go back to the browser-only demo.
+  // The publishable key is safe to show in public. Never put the secret or service_role key here.
+  supabase: { url: 'https://iwjvgbifjyyprndmvwej.supabase.co', key: 'sb_publishable_zWwtGX8U3zbkc8dOXd15Lg_D1YXFNO-' },
   minAge: 21,
+  edge: 0.01,
   pointsPerUsd: 10,
   startPoints: 5000,
   welcome: { match: 1, max: 500, playthrough: 20 },

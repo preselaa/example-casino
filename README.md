@@ -1,23 +1,33 @@
 # Crypto casino demo
 
-Open `index.html` in a browser. There is nothing to install or build. Everything uses play money.
+Accounts, balances, odds and game results run on Supabase. **All money is play money.** There is no build step: host the folder as it is.
 
 | File | What it does |
 | --- | --- |
-| `js/config.js` | Name, coins, bonuses, VIP levels, promo codes |
+| `js/config.js` | Name, coin list, and the Supabase connection |
 | `css/style.css` | Look and motion. Brand colours are on the first lines |
 | `js/art.js` | All game, prize and card art |
-| `js/store.js` | Accounts, balances, bets, rewards. The only file that saves data |
-| `js/fair.js` | Provably fair results |
-| `js/games.js` | Crash, Plinko, Mines, Dice |
+| `js/store-supabase.js` | Live accounts, bets and rewards |
+| `js/store.js` | The same thing kept in the browser, used when Supabase is not set |
+| `js/games.js` | Animates Crash, Plinko, Mines and Dice |
+| `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
+| `supabase/schema.sql` | The whole backend, for setting up a new project |
 
-## Connecting Supabase
+## Changing the odds
 
-1. Create a new Supabase project just for this site and run `supabase/schema.sql`.
-2. In `js/store.js`, swap sign-up, login and password reset for Supabase Auth.
-3. Move deposits, bets, packs, cases and bonuses into Edge Functions. Results must be decided on the server, because anything in the browser can be edited by a player.
-4. `Store.user` and a few methods (such as `settle` and `redeem`) answer instantly today. Load the user once after login, and add `await` where a method becomes a server call.
-5. Remove "Demo tools" and the example account.
+In the Supabase Table Editor:
 
-Real deposits also need a crypto payment provider, a gambling licence, and age, identity and location checks.
+- `settings`: house edge (0.01 is 1%), points, pack cost, bet limit, welcome match, cashback
+- `plinko_payouts`: what each Plinko slot pays
+- `card_odds`, `case_items`: chances for packs and cases (the site shows whatever is set here)
+- `levels`, `daily_rewards`, `promos`, `prizes`, `coins`: rewards, codes, prices and example coin rates
+
+## Free bets
+
+A $0 bet plays the full game with no risk and pays nothing. Packs and cases have a free practice button.
+
+## Before launch
+
+- Turn "Confirm email" back on and connect your own email sender in Supabase.
+- Deposits are pretend. Real ones need a gambling licence, a licensed payment provider, and age, identity and location checks.
