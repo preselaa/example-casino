@@ -14,7 +14,7 @@ Accounts, balances, odds and game results run on Supabase. There is no build ste
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
 | `js/images.js` | Swap in your own pictures |
-| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `09` in order |
+| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `10` in order |
 
 ## Using your own pictures
 
