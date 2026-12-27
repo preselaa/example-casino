@@ -382,3 +382,16 @@ body{-webkit-user-select:none;user-select:none;caret-color:transparent;cursor:de
 .me{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px}.me h1{font-size:clamp(22px,3.4vw,32px);overflow-wrap:anywhere}.me p{overflow-wrap:anywhere}.ava{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font:800 32px var(--disp);color:#160a2c;background:var(--k);box-shadow:0 0 0 4px var(--deep),0 0 0 6px var(--k)}
 .atabs{margin:16px 0 0;overflow-x:auto;scrollbar-width:none}.atabs button{flex:1 0 auto;padding:0 16px}#secbox:empty{display:none}#secbox{margin-bottom:16px}.btn.bad{color:#ff8a9d}
 @media(max-width:700px){.me{grid-template-columns:auto minmax(0,1fr)}.me .push{grid-column:1/-1;margin:0}.ava{width:54px;height:54px;font-size:24px}}
+
+/* phones */
+.rt button{grid-area:var(--a)}.rt .z{grid-area:1/1/4/2}
+@media(max-width:1000px){#tabs .mid .i{margin-top:0;padding:5px;border-radius:10px}#tabs .mid{color:#fff}.skip:not(:focus){visibility:hidden}}
+@media(max-width:700px){
+ #app{gap:18px;padding-top:12px}h1{font-size:25px}.play{margin-top:0}.stage,.g-blackjack .stage{min-height:min(400px,52svh)}.g-plinko .stage{min-height:min(440px,54svh)}
+ .amt button{min-height:46px}.seg button{min-height:46px}.f input,.f select,.f textarea{font-size:16px}
+ .rt{grid-template-columns:1.1fr 1fr repeat(3,1.35fr);gap:5px}.rt button{grid-area:var(--m);min-height:40px;font-size:16px}.rt .z{grid-area:1/3/2/6}.rt [data-b^=d],.rt [data-b=low],.rt [data-b=high],.rt [data-b=even],.rt [data-b=odd],.rt [data-b=red],.rt [data-b=black]{font-size:14px}.rw{width:180px}.g-roulette .stage{padding:26px 14px 18px}
+ .me{padding:16px;gap:14px}.me .push{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}.me .btn{width:100%;justify-content:center}.atabs{margin:0}.atabs button{padding:0 14px}#secbox{margin-bottom:12px}
+ .card form>.btn.go{width:100%}.dlg{padding:18px}.payc .paddr{display:grid;justify-items:center;text-align:center}.payc .paddr .qrb{width:170px;height:170px}.payc .paddr .btn{width:100%}.payc .paddr code{font-size:15px;overflow-wrap:anywhere}
+}
+@media(max-width:380px){#tabs>*{font-size:12px}.me h1{font-size:21px}}
+@media(hover:none){.btn:active,.tile:active,button:active{transform:scale(.97)}}*{-webkit-tap-highlight-color:#0000}button,a{touch-action:manipulation}
