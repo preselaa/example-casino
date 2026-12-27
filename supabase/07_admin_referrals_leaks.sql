@@ -3,7 +3,7 @@
 -- Payouts used to round up to the next cent, so $0.01 bets paid more than they should. Now they round down.
 select app.patch('app.settle(uuid,numeric,jsonb)', 'a numeric := round(amount,2)', 'a numeric := trunc(amount,2)');
 alter table settings add column cash_cap numeric not null default 0.001, add column ref_bonus numeric not null default 10, add column ref_min numeric not null default 40;
-update settings set match_rate = 1, match_max = 20, match_playthrough = 100, daily_unlock = 200;
+update settings set match_rate = 1, match_max = 20, match_playthrough = 100, daily_unlock = 200 where true;
 alter table profiles add column wagered numeric not null default 0, add column frozen boolean not null default false,
   add column ref_code text not null default upper(app.hex(4)), add column referred_by uuid references profiles on delete set null, add column ref_paid boolean not null default false;
 create unique index on profiles (ref_code); create index on profiles (referred_by); create index on bets (created_at desc); create index on transactions (type, created_at desc);
@@ -171,7 +171,7 @@ create function admin_settings() returns jsonb language plpgsql stable security 
 create function admin_set(key text, val numeric) returns void language plpgsql security definer set search_path = public as $$ declare lo numeric; hi numeric; old numeric; begin perform app.admin();
   select l, h into lo, hi from (values ('house_edge',0.005,0.2),('chicken_edge',0.005,0.2),('towers_edge',0.005,0.2),('max_bet',1,100000),('max_win',100,1000000),('max_deposit',10,100000),('match_max',0,1000),('match_playthrough',1,500),('ref_bonus',0,100),('ref_min',10,10000),('withdraw_wager',0,10),('daily_unlock',0,10000),('cashback',0,0.5),('cash_cap',0,0.005)) v(k,l,h) where k = key;
   if not found then raise exception 'That setting can''t be changed here.'; end if; if val is null or val = 'NaN' or val < lo or val > hi then raise exception 'Use a number from % to %.', trim_scale(lo), trim_scale(hi); end if;
-  execute format('select %I::numeric from settings', key) into old; execute format('update settings set %I = $1', key) using val; perform app.log('Changed a setting', key, trim_scale(old) || ' to ' || trim_scale(val)); end $$;
+  execute format('select %I::numeric from settings', key) into old; execute format('update settings set %I = $1 where id', key) using val; perform app.log('Changed a setting', key, trim_scale(old) || ' to ' || trim_scale(val)); end $$;
 create function admin_address(c text, net text, addr text) returns void language plpgsql security definer set search_path = public as $$ declare old text; begin perform app.admin(); select address into old from deposit_addresses where coin=c and network=net; if not found then raise exception 'Pick a coin and network.'; end if;
   if coalesce(trim(addr),'') !~ '^[A-Za-z0-9:._-]{8,140}$' then raise exception 'That address doesn''t look right.'; end if; update deposit_addresses set address=trim(addr) where coin=c and network=net; perform app.log('Changed deposit address', c || ' on ' || net, old || ' to ' || trim(addr)); end $$;
 
