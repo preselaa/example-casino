@@ -1,22 +1,22 @@
 # Use your own pictures
 
 1. On GitHub, open the folder below that fits, press **Add file > Upload files**, and upload your picture with the name shown (any of .png, .jpg, .webp, .gif, .svg).
-2. Open `js/images.js`, press the pencil, and add the path to the list, like `'packs/neon.png',`. Commit.
+2. Open `js/images.js`, press the pencil, and add the path to the list, like `'packs/signature.png',`. Commit.
 
 The site updates in a minute or two. Remove the line to go back to the built-in art. Only use pictures you have the rights to.
 
 ## Packs, in img/packs (tall, about 700 x 1036)
 
-- `pocket` $1 Pocket
-- `street` $2.5 Street
-- `wild` $5 Wild
-- `neon` $10 Neon
-- `storm` $25 Storm
-- `inferno` $50 Inferno
-- `royal` $100 Royal
-- `eclipse` $250 Eclipse
-- `crown` $500 Crown
-- `apex` $1000 Apex
+- `starter` $1 Starter
+- `select` $2.5 Select
+- `basic` $5 Basic
+- `signature` $10 Signature
+- `bronze` $25 Bronze
+- `silver` $50 Silver
+- `gold` $100 Gold
+- `sapphire` $250 Sapphire
+- `amethyst` $500 Amethyst
+- `ruby` $1000 Ruby
 
 ## Cards, in img/cards (about 600 x 700)
 
@@ -35,6 +35,8 @@ The site updates in a minute or two. Remove the line to go back to the built-in 
 
 ## Games, in img/games (tall, about 600 x 800)
 
+- `hen` the chicken itself (square, see-through)
+- `chicken` Cross the Road
 - `crash` Crash
 - `plinko` Plinko
 - `mines` Mines

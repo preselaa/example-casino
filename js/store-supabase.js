@@ -1,7 +1,7 @@
 // Live version of Store. It takes over when CONFIG.supabase is filled in (js/config.js).
 // Every method calls one database function in supabase/schema.sql. No result is decided in the browser.
 if (CONFIG.supabase.url && CONFIG.supabase.key) {
-  const local = window.Store, C = CONFIG; let sb, user = null, email = '', subs = [], gen = 0, tiers = [];
+  const local = window.Store, C = CONFIG; let sb, user = null, email = '', subs = [], gen = 0, tiers = [], styles = [];
   const say = e => { const m = e?.message || 'Something went wrong. Try again.'; throw new Error(/failed to fetch|network/i.test(m) ? "Can't reach the server. Check your connection and try again." : m); };
   const tell = () => subs.forEach(f => f());
   const rpc = async (f, a) => { const { data, error } = await sb.rpc(f, a); if (error) say(error); return data; };
@@ -9,7 +9,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
   const call = async (f, a) => { const d = await rpc(f, a); await refresh(); return d; };
   const signedIn = async s => { email = s.user.email; await refresh(); return user; };
   const S = {
-    remote: true, ready: false, CASES: [], packTiers: () => tiers,
+    remote: true, ready: false, CASES: [], packTiers: () => tiers, packStyles: () => styles, wins: () => rpc('recent_wins'), race: () => rpc('race'),
     onChange: f => subs.push(f), get user() { return user; }, coin: local.coin,
     hold: {}, // winnings already paid by the server but still animating on screen
     usd: () => user ? Math.max(0, (user.bal[user.coin] || 0) * local.coin(user.coin).rate - (S.hold[user.coin] || 0)) : 0,
@@ -20,12 +20,12 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       sb = supabase.createClient(C.supabase.url, C.supabase.key, { auth: { flowType: 'pkce' } });
       sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') setTimeout(onRecovery); if (ev === 'SIGNED_OUT' && user) { gen++; user = null; setTimeout(tell); } });
       const [k, pk] = await Promise.all([rpc('catalog'), rpc('pack_catalog')]), s = k.settings;
-      tiers = pk.map((p, i) => ({ ...C.packs.find(x => x.id === p.id) || C.packs[i % C.packs.length], id: p.id, name: p.name, price: +p.price, odds: p.odds.map(o => ({ rarity: o.rarity, w: +o.w, usd: +o.usd })) }));
+      tiers = pk.packs.map((p, i) => ({ ...C.packs.find(x => x.id === p.id) || C.packs[i % C.packs.length], id: p.id, name: p.name, price: +p.price, min: +p.min, max: +p.max }));
+      styles = pk.styles.map(x => ({ ...x, payback: +x.payback, bands: x.bands.map(b => [b.w, b.lo, b.hi]) }));
       C.coins.forEach(c => { if (k.coins[c.id]) c.rate = +k.coins[c.id]; });
-      Object.assign(C, { edge: +s.house_edge, pointsPerUsd: s.points_per_usd, startPoints: s.start_points, cashback: +s.cashback, welcome: { match: +s.match_rate, max: +s.match_max, playthrough: s.match_playthrough }, streak: k.streak, wheel: k.wheel, levels: k.levels.map((l, i) => ({ ...C.levels[i], name: l.name, at: +l.at_usd, reward: +l.reward_usd })) });
-      Fair.plinkoMults = k.plinko.map(Number);
-      k.prizes.forEach(p => { const x = PRIZES.find(x => x.id === p.id); if (x) { x.pts = p.points; x.name = p.name; } });
-      S.CASES = k.cases.map((c, i) => ({ ...local.CASES.find(l => l.id === c.id) || local.CASES[i % 3], id: c.id, name: c.name, cost: c.cost, items: c.items.map(({ weight, points, usd, packs, prize }) => ({ w: +weight, points, usd, packs, prize })) }));
+      Object.assign(C, { edge: +s.house_edge, chickenEdge: +s.chicken_edge, plinko: k.plinko, cashback: +s.cashback, welcome: { match: +s.match_rate, max: +s.match_max, playthrough: s.match_playthrough }, streak: k.streak, wheel: k.wheel, levels: k.levels.map((l, i) => ({ ...C.levels[i], name: l.name, at: +l.at_usd, reward: +l.reward_usd })) });
+      k.prizes.forEach(p => { const x = PRIZES.find(x => x.id === p.id); if (x) { x.price = +p.price; x.name = p.name; } });
+      S.CASES = k.cases.map((c, i) => ({ ...local.CASES.find(l => l.id === c.id) || local.CASES[i % 3], id: c.id, name: c.name, cost: +c.cost, items: c.items.map(({ weight, usd, packs, prize }) => ({ w: +weight, usd, packs, prize })) }));
       const { data } = await sb.auth.getSession(); if (data.session) try { await signedIn(data.session); } catch { await sb.auth.signOut(); }
       S.ready = true;
     },
@@ -47,9 +47,10 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
     async play(game, stake, opts = {}) { const r = await rpc('play', { game, stake, opts }); if (r.pay) S.hold[r.coin] = (S.hold[r.coin] || 0) + r.pay; try { await refresh(); } catch { } return r; },
     landed(r) { if (r.pay) S.hold[r.coin] = Math.max(0, S.hold[r.coin] - r.pay); tell(); },
     minesOpen: async cell => { const r = await rpc('mines_open', { cell }); if (r.done) await refresh(); return r; }, minesCash: () => call('mines_cash'),
+    chickenGo: async () => { const r = await rpc('chicken_go'); if (r.done) await refresh(); return r; }, chickenCash: () => call('chicken_cash'),
     crashPoll: async () => { const r = await rpc('crash_poll'); if (r?.done) await refresh(); return r; }, crashCash: () => call('crash_cash'),
     /* ----- rewards ----- */
-    buyPack: (tid, use_free = false) => call('buy_pack', { tid, use_free }), openPack: (pack, slot) => call('open_pack', { pack, slot }), deal: (...a) => local.deal.apply(S, a), openCase: cid => call('open_case', { cid }), redeem: pid => call('redeem', { pid }), swap: id => call('swap_items', { ids: [id] }), ship: item => call('ship_item', { item }),
+    buyPack: (tid, use_free = false, pull = 'normal') => call('buy_pack', { tid, use_free, pull }), openPack: (pack, slot) => call('open_pack', { pack, slot }), deal: (...a) => local.deal.apply(S, a), openCase: cid => call('open_case', { cid }), redeem: pid => call('redeem', { pid }), swap: id => call('swap_items', { ids: [id] }),
     streak: () => user ? user.streak : { n: 0, ready: false }, claimStreak: () => call('claim_streak'), wheelReady: () => !!user?.wheelReady, spinWheel: () => call('spin_wheel'),
     cashback: () => user ? { usd: Math.round(Math.max(0, user.loss) * C.cashback * 100) / 100, next: user.cashAt + 6048e5 } : { usd: 0, next: 0 }, claimCashback: () => call('claim_cashback'),
     claimLevel: async lv => ({ usd: +await call('claim_level', { lv }) }), promo: promo_code => call('use_promo', { promo_code }),

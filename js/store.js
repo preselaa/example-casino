@@ -1,11 +1,12 @@
 // Demo version of Store: keeps everything in this browser, so the site works with no backend.
 // js/store-supabase.js has the same methods and takes over once Supabase is set up (see README.md).
 {
-const KEY = 'casino-demo-v1', DAY = 864e5, C = CONFIG;
+const KEY = 'casino-local-v2', DAY = 864e5, C = CONFIG;
 let mem = null, subs = [];
 const load = () => { try { mem = JSON.parse(localStorage.getItem(KEY)) } catch { } if (!mem || !mem.users) mem = { users: {}, session: null }; };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)) } catch { } subs.forEach(f => f()); };
 load();
+const mask = n => n.slice(0, 2) + '***' + n.slice(-1), weekStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return +d; };
 const fail = m => { throw new Error(m); };
 const me = () => mem.users[mem.session] || null;
 const need = () => me() || fail('Log in first.');
@@ -16,13 +17,12 @@ const money = n => Math.round(n * 100) / 100;
 const credit = (u, usd, id = u.coin) => { u.bal[id] = (u.bal[id] || 0) + usd / cfg(id).rate; };
 const log = (u, type, usd, id, note, status = 'Complete') => { u.tx.unshift({ id: uid(), t: Date.now(), type, usd, coin: id, note, status }); u.tx.length = Math.min(u.tx.length, 100); };
 const grant = (u, r, why) => {
-  if (r.points) u.points += r.points;
   if (r.packs) u.packs += r.packs;
   if (r.usd) { credit(u, r.usd); log(u, 'Bonus', r.usd, u.coin, why); }
 };
 const level = u => C.levels.reduce((a, l, i) => u.xp >= l.at ? i : a, 0);
 const sum = u => Object.entries(u.bal).reduce((s, [k, v]) => s + v * cfg(k).rate, 0);
-const blank = (email, name) => ({ id: uid(), email, name, created: Date.now(), coin: 'BTC', bal: {}, points: C.startPoints, packs: 1, xp: 0, bonus: null, firstDeposit: false, streak: { n: 0, day: null }, wheelDay: null, loss: 0, cashAt: 0, claimed: [0], promos: [], vault: [], bets: [], tx: [], limit: null, breakUntil: 0 });
+const blank = (email, name) => ({ id: uid(), email, name, created: Date.now(), coin: 'BTC', bal: {}, packs: 1, xp: 0, bonus: null, firstDeposit: false, streak: { n: 0, day: null }, wheelDay: null, loss: 0, cashAt: 0, claimed: [0], promos: [], vault: [], unopened: [], bets: [], tx: [], limit: null, breakUntil: 0 });
 const newFair = async () => { const server = Fair.seed(); return { server, hash: await Fair.sha(server), client: Fair.seed(6), nonce: 0, last: null }; };
 const random = async (u, n) => { const f = u.fair, nonce = f.nonce++; return { floats: await Fair.floats(f.server, f.client, nonce, n), nonce }; };
 
@@ -33,13 +33,15 @@ const sync = u => {
 };
 
 window.Store = {
-  packTiers: () => C.packs.map(p => ({ ...p, odds: C.packOdds.map(([rarity, w, x]) => ({ rarity, w, usd: money(p.price * x) })) })),
+  packTiers: () => C.packs, packStyles: () => C.packStyles,
+  wins: async () => Object.values(mem.users).flatMap(u => u.bets.filter(b => b.stake > 0 && b.pay > b.stake).map(b => ({ game: b.game, name: mask(u.name), pay: b.pay, mult: b.pay / b.stake, coin: b.coin, tier: b.tier, t: b.t }))).sort((a, b) => b.t - a.t).slice(0, 20),
+  race: async () => Object.values(mem.users).map(u => ({ name: u === me() ? u.name : mask(u.name), me: u === me(), usd: u.bets.filter(b => b.t > weekStart()).reduce((s, b) => s + b.stake, 0) })).filter(r => r.usd > 0).sort((a, b) => b.usd - a.usd),
   init: async () => { },
   ready: true,
   CASES: [
-    { id: 'starter', name: 'Starter case', cost: 2000, a: '#12c98a', b: '#056a63', items: [{ w: 45, points: 800 }, { w: 30, points: 1800 }, { w: 14, usd: 3 }, { w: 9.5, packs: 2 }, { w: 1.5, prize: 'sealed' }] },
-    { id: 'tech', name: 'Tech case', cost: 9000, a: '#2f8bff', b: '#1733b8', items: [{ w: 50, points: 4000 }, { w: 30, points: 8000 }, { w: 13.5, prize: 'buds' }, { w: 4.5, prize: 'headset' }, { w: 1.6, prize: 'console' }, { w: 0.4, prize: 'phone' }] },
-    { id: 'style', name: 'Style case', cost: 14000, a: '#ff4fa0', b: '#8a1290', items: [{ w: 52, points: 6500 }, { w: 30, points: 12000 }, { w: 14, prize: 'shoe' }, { w: 3.2, prize: 'watch' }, { w: 0.8, prize: 'bag' }] },
+    { id: 'starter', name: 'Starter case', cost: 10, a: '#12c98a', b: '#056a63', items: [{ w: 45, usd: 3 }, { w: 30, usd: 7 }, { w: 14, usd: 12 }, { w: 9.5, usd: 25 }, { w: 1.5, prize: 'sealed' }] },
+    { id: 'tech', name: 'Tech case', cost: 90, a: '#2f8bff', b: '#1733b8', items: [{ w: 50, usd: 40 }, { w: 30, usd: 80 }, { w: 13.5, prize: 'buds' }, { w: 4.5, prize: 'headset' }, { w: 1.6, prize: 'console' }, { w: 0.4, prize: 'phone' }] },
+    { id: 'style', name: 'Style case', cost: 140, a: '#ff4fa0', b: '#8a1290', items: [{ w: 52, usd: 65 }, { w: 30, usd: 120 }, { w: 14, prize: 'shoe' }, { w: 3.2, prize: 'watch' }, { w: 0.8, prize: 'bag' }] },
   ],
   onChange: f => subs.push(f),
   get user() { return me(); },
@@ -71,13 +73,13 @@ window.Store = {
     let u = Object.values(mem.users).find(u => u.example);
     if (!u) {
       u = blank('example@demo.test', 'ExamplePlayer'); u.example = true; u.fair = await newFair(); u.firstDeposit = true;
-      u.bal = { BTC: 0.0124, ETH: 0.21, SOL: 3.4, XRP: 150, USDT: 420, XMR: 0.6 }; u.points = 60000; u.packs = 3; u.xp = 1840; u.claimed = [0, 1]; u.loss = 86;
+      u.bal = { BTC: 0.0124, ETH: 0.21, SOL: 3.4, XRP: 150, USDT: 420, XMR: 0.6 }; u.packs = 3; u.xp = 1840; u.claimed = [0, 1]; u.loss = 86;
       u.bonus = { amount: 100, need: 2000, done: 1240 };
       u.streak = { n: 3, day: today(Date.now() - DAY) };
       [['Deposit', 250, 'USDT', 'Tron'], ['Deposit', 620, 'BTC', 'Bitcoin'], ['Withdrawal', -120, 'SOL', 'Solana']].forEach((x, i) => u.tx.push({ id: uid(), t: Date.now() - (i + 1) * DAY * .7, type: x[0], usd: x[1], coin: x[2], note: x[3], status: 'Complete' }));
       [['crash', 20, 47], ['mines', 10, 0], ['plinko', 5, 20], ['dice', 25, 49.5], ['crash', 15, 0]].forEach((x, i) => u.bets.push({ id: uid(), t: Date.now() - (i + 1) * 36e5, game: x[0], stake: x[1], pay: x[2], coin: 'BTC' }));
       const slab = PRIZES.find(p => p.id === 'slab');
-      u.vault.push({ id: uid(), kind: 'prize', ref: 'slab', name: slab.name, worth: slab.pts * .8, state: 'Kept' }, { id: uid(), kind: 'card', ref: 'Emberfox', name: 'Emberfox', rarity: 'uncommon', worth: 0, usd: 7, tier: 'neon', state: 'Kept' });
+      u.vault.push({ id: uid(), kind: 'prize', ref: 'slab', name: slab.name, usd: slab.price * .8, state: 'Kept' }, { id: uid(), kind: 'card', ref: 'Emberfox', name: 'Emberfox', rarity: 'uncommon', worth: 0, usd: 14, tier: 'signature', state: 'Kept' });
       mem.users[u.id] = u;
     }
     mem.session = u.id; save(); return u;
@@ -96,7 +98,7 @@ window.Store = {
   async deposit({ coin, net, usd }) {
     const u = need(); usd = money(+usd);
     if (!(usd >= 5)) fail('The smallest deposit is $5.');
-    if (usd > 10000) fail('Example deposits stop at $10,000.');
+    if (usd > 10000) fail('The biggest deposit is $10,000.');
     if (u.limit) { const d = u.tx.filter(t => t.type === 'Deposit' && today(t.t) === today()).reduce((s, t) => s + t.usd, 0); if (d + usd > u.limit) fail(`That goes over your daily deposit limit of $${u.limit}. You have $${Math.max(0, money(u.limit - d))} left today.`); }
     credit(u, usd, coin); u.coin = coin; log(u, 'Deposit', usd, coin, net);
     let bonus = 0;
@@ -106,10 +108,10 @@ window.Store = {
   async withdraw({ coin, net, usd, address }) {
     const u = need(); usd = money(+usd);
     if (!(usd >= 10)) fail('The smallest withdrawal is $10.');
-    if (address.trim().length < 6) fail('Enter where to send it. Any text works in the demo.');
+    if (address.trim().length < 6) fail('Enter where to send it.');
     const have = (u.bal[coin] || 0) * cfg(coin).rate;
     if (usd > have + 0.004) fail(`You have $${have.toFixed(2)} in ${coin}.`);
-    u.bal[coin] = Math.max(0, u.bal[coin] - usd / cfg(coin).rate); log(u, 'Withdrawal', -usd, coin, net, 'Pending'); save();
+    u.bal[coin] = Math.max(0, u.bal[coin] - usd / cfg(coin).rate); log(u, 'Withdrawal', -usd, coin, net); save();
   },
 
   /* ----- games: play() takes the stake and decides the result; landed() shows the winnings ----- */
@@ -123,15 +125,16 @@ window.Store = {
     if (u.open[game]) fail('Finish your open round first.');
     if (stake > this.usd(u) + 0.004) fail(`Not enough ${u.coin}. Deposit or switch coins.`);
     u.bal[u.coin] = Math.max(0, u.bal[u.coin] - stake / cfg(u.coin).rate);
-    const { floats: f, nonce } = await random(u, game === 'plinko' ? 12 : game === 'mines' ? o.count : 1), bet = { id: uid(), t: Date.now(), game, stake, pay: 0, coin: u.coin, nonce };
+    const { floats: f, nonce } = await random(u, game === 'plinko' ? o.rows : game === 'mines' ? o.count : game === 'chicken' ? Fair.DANGER[o.level] : 1), bet = { id: uid(), t: Date.now(), game, stake, pay: 0, coin: u.coin, nonce };
     u.bets.unshift(bet); u.bets.length = Math.min(u.bets.length, 100);
-    u.xp += stake; u.points += Math.round(stake * C.pointsPerUsd); u.loss += stake;
+    u.xp += stake; u.loss += stake;
     let unlocked = 0;
     if (u.bonus) { u.bonus.done += stake; if (u.bonus.done >= u.bonus.need) { unlocked = u.bonus.amount; credit(u, unlocked); log(u, 'Bonus', unlocked, u.coin, 'Welcome match'); u.bonus = null; } }
     let r = { id: bet.id, coin: u.coin, unlocked };
     if (game === 'dice') { const roll = Fair.dice(f[0]), mult = roll >= o.over ? Fair.diceMult(o.over) : 0; Object.assign(r, { roll, mult, pay: pay(u, bet.id, stake * mult) }); }
-    if (game === 'plinko') { const path = Fair.plinko(f), slot = path.reduce((a, b) => a + b, 0), mult = Fair.plinkoMults[slot]; Object.assign(r, { path, slot, mult, pay: pay(u, bet.id, stake * mult) }); }
+    if (game === 'plinko') { const path = Fair.plinko(f, o.rows), slot = path.reduce((a, b) => a + b, 0), mult = Fair.board(o.rows, o.risk)[slot]; Object.assign(r, { path, slot, mult, pay: pay(u, bet.id, stake * mult) }); }
     if (game === 'mines') u.open.mines = { id: bet.id, stake, mines: Fair.mines(f, o.count), count: o.count, opened: [], mult: 1 };
+    if (game === 'chicken') u.open.chicken = { id: bet.id, stake, mines: Fair.cars(f, Fair.DANGER[o.level]), count: Fair.DANGER[o.level], opened: [], mult: 1 };
     if (game === 'crash') u.open.crash = { id: bet.id, stake, auto: o.auto || null, point: Fair.crash(f[0]), t: Date.now() };
     if (r.pay) this.hold[r.coin] = (this.hold[r.coin] || 0) + r.pay;
     save(); return r;
@@ -145,39 +148,43 @@ window.Store = {
     save(); return { done: false, mine: false, mult: r.mult, next: Fair.minesMult(r.count, r.opened.length + 1) };
   },
   async minesCash() { const u = need(), r = u.open?.mines; if (!r?.opened.length) fail('Open a tile first.'); delete u.open.mines; const p = pay(u, r.id, r.stake * r.mult); save(); return { done: true, mines: r.mines, mult: r.mult, pay: p }; },
+  async chickenGo() {
+    const u = need(), r = u.open?.chicken; if (!r) fail('Place a bet first.'); const lane = r.opened.length;
+    if (r.mines.includes(lane)) { delete u.open.chicken; pay(u, r.id, 0); save(); return { done: true, hit: true, lane, mult: 0, pay: 0 }; }
+    r.opened.push(lane); r.mult = Fair.chickenMult(r.count, lane + 1);
+    if (lane + 1 === 20 - r.count) { delete u.open.chicken; const p = pay(u, r.id, r.stake * r.mult); save(); return { done: true, hit: false, lane, mult: r.mult, pay: p }; }
+    save(); return { done: false, hit: false, lane, mult: r.mult };
+  },
+  async chickenCash() { const u = need(), r = u.open?.chicken; if (!r?.opened.length) fail('Cross a lane first.'); delete u.open.chicken; const p = pay(u, r.id, r.stake * r.mult); save(); return { done: true, mult: r.mult, pay: p }; },
   async crashPoll() { const r = sync(need()); if (r?.done) save(); return r; },
   async crashCash() { const u = need(), s = sync(u); if (!s || s.done) { save(); return s; } const r = u.open.crash, out = Math.min(r.point, Math.floor(Math.exp((Date.now() - r.t) / 1000 * .16) * 100) / 100); delete u.open.crash; const p = pay(u, r.id, r.stake * out); save(); return { done: true, id: r.id, point: r.point, out, pay: p }; },
 
   /* ----- rewards ----- */
-  async buyPack(tid, free) {
-    const u = need(), t = this.packTiers().find(t => t.id === tid); u.unopened ||= [];
+  _charge(u, a, type, note) {
     if (u.breakUntil > Date.now()) fail("You're on a break right now.");
+    if (a > this.usd(u) + 0.004) fail(`Not enough ${u.coin}. Deposit or switch coins.`);
+    u.bal[u.coin] = Math.max(0, u.bal[u.coin] - a / cfg(u.coin).rate); u.xp += a; log(u, type, -a, u.coin, note);
+  },
+  _record(u, game, stake, paid, tier) { u.bets.unshift({ id: uid(), t: Date.now(), game, stake, pay: paid, coin: u.coin, tier }); },
+  async buyPack(tid, free, style = 'normal') {
+    const u = need(), t = C.packs.find(t => t.id === tid); u.unopened ||= [];
     if (u.unopened.length >= 50) fail('Open some of your waiting packs first.');
-    if (free) { if (u.packs < 1 || tid !== C.packs[0].id) fail('You have no free pack for this one.'); u.packs--; }
-    else {
-      if (t.price > this.usd(u) + 0.004) fail(`Not enough ${u.coin}. Deposit or switch coins.`);
-      u.bal[u.coin] = Math.max(0, u.bal[u.coin] - t.price / cfg(u.coin).rate); u.xp += t.price; u.points += Math.round(t.price * C.pointsPerUsd); log(u, 'Pack', -t.price, u.coin, t.name + ' pack');
-    }
-    const id = uid(); u.unopened.push({ id, tier: tid }); save(); return id;
+    if (free) { if (u.packs < 1 || tid !== C.packs[0].id) fail('You have no free pack for this one.'); u.packs--; } else this._charge(u, t.price, 'Pack', t.name + ' pack');
+    const id = uid(); u.unopened.push({ id, tier: tid, style, paid: free ? 0 : t.price }); save(); return id;
   },
   // Ten packs are dealt at once. The one the player picks (slot 0 to 9) decides the card.
-  deal(tid, f, slot) { const t = this.packTiers().find(t => t.id === tid), o = Fair.pick(f[slot * 2], t.odds), set = CREATURES.filter(c => c.rarity === o.rarity), c = set[Math.floor(f[slot * 2 + 1] * set.length)]; return { kind: 'card', ref: c.name, name: c.name, rarity: o.rarity, worth: 0, usd: o.usd, tier: tid, state: 'Kept' }; },
-  async openPack(id, slot) { const u = need(), i = (u.unopened || []).findIndex(p => p.id === id); if (i < 0) fail('That pack is already open.'); const [p] = u.unopened.splice(i, 1), { floats } = await random(u, 20), c = { id: uid(), ...this.deal(p.tier, floats, slot) }; u.vault.unshift(c); save(); return c; },
+  deal(tid, sid, f, slot) {
+    const t = this.packTiers().find(t => t.id === tid), p = Fair.pack(t, this.packStyles().find(s => s.id === sid)), b = Fair.pick(f[slot * 3], p.bands.map((x, i) => ({ ...x, i })).filter(x => x.w > 0)), rarity = ['common', 'uncommon', 'rare', 'epic', 'legendary'][b.i], set = CREATURES.filter(c => c.rarity === rarity), c = set[Math.floor(f[slot * 3 + 1] * set.length)];
+    return { kind: 'card', ref: c.name, name: c.name, rarity, usd: money(b.lo + (b.hi - b.lo) * f[slot * 3 + 2] ** p.k), tier: tid, state: 'Kept' };
+  },
+  async openPack(id, slot) { const u = need(), i = (u.unopened || []).findIndex(p => p.id === id); if (i < 0) fail('That pack is already open.'); const [p] = u.unopened.splice(i, 1), { floats } = await random(u, 30), c = { id: uid(), ...this.deal(p.tier, p.style || 'normal', floats, slot) }; u.vault.unshift(c); this._record(u, 'pack', p.paid || 0, c.usd, p.tier); save(); return c; },
   async openCase(id) {
-    const u = need(), c = this.CASES.find(c => c.id === id);
-    if (u.points < c.cost) fail(`This case costs ${c.cost.toLocaleString()} points. You have ${u.points.toLocaleString()}.`);
-    u.points -= c.cost; const { floats } = await random(u, 1), it = Fair.pick(floats[0], c.items);
-    if (it.prize) this._keep(u, it.prize); else grant(u, it, c.name);
-    save(); return c.items.indexOf(it);
+    const u = need(), c = this.CASES.find(c => c.id === id); this._charge(u, c.cost, 'Case', c.name); const { floats } = await random(u, 1), it = Fair.pick(floats[0], c.items);
+    if (it.prize) this._keep(u, it.prize); else grant(u, it, c.name); this._record(u, 'case', c.cost, it.prize ? PRIZES.find(p => p.id === it.prize).price * .8 : it.usd); save(); return c.items.indexOf(it);
   },
-  _keep(u, id) { const p = PRIZES.find(p => p.id === id); u.vault.unshift({ id: uid(), kind: 'prize', ref: id, name: p.name, worth: p.pts * .8, state: 'Kept' }); },
-  redeem(id) {
-    const u = need(), p = PRIZES.find(p => p.id === id);
-    if (u.points < p.pts) fail(`You need ${(p.pts - u.points).toLocaleString()} more points for this.`);
-    u.points -= p.pts; this._keep(u, id); save();
-  },
-  swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0 || u.vault[i].state !== 'Kept') return { points: 0, usd: 0 }; const r = { points: Math.round(u.vault[i].worth || 0), usd: u.vault[i].usd || 0 }; u.points += r.points; if (r.usd) { credit(u, r.usd); log(u, 'Card sale', r.usd, u.coin, 'Sold from vault'); } u.vault.splice(i, 1); save(); return r; },
-  ship(id) { const v = need().vault.find(v => v.id === id); if (v) v.state = 'Shipping requested'; save(); },
+  _keep(u, id) { const p = PRIZES.find(p => p.id === id); u.vault.unshift({ id: uid(), kind: 'prize', ref: id, name: p.name, usd: p.price * .8, state: 'Kept' }); },
+  redeem(id) { const u = need(), p = PRIZES.find(p => p.id === id); this._charge(u, p.price, 'Prize', p.name); this._keep(u, id); save(); },
+  swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0) return { usd: 0 }; const usd = money(u.vault[i].usd || 0); credit(u, usd); log(u, 'Card sale', usd, u.coin, 'Sold from vault'); u.vault.splice(i, 1); save(); return { usd }; },
 
   /* ----- bonuses ----- */
   streak() { const u = me(); if (!u) return { n: 0, ready: false }; const s = u.streak, t = today(), y = today(Date.now() - DAY); return s.day === t ? { n: s.n, ready: false } : { n: s.day === y ? s.n % 7 : 0, ready: true }; },
@@ -191,9 +198,9 @@ window.Store = {
 
   /* ----- fairness, limits, demo tools ----- */
   setClient(s) { const u = need(); if (!s.trim()) fail('Enter a client seed.'); u.fair.client = s.trim().slice(0, 40); save(); },
-  async rotate() { const u = need(), old = u.fair; sync(u); if (u.open?.mines || u.open?.crash) fail('Finish your open round before revealing the seed.'); u.fair = await newFair(); u.fair.client = old.client; u.fair.last = { server: old.server, hash: old.hash, client: old.client, bets: old.nonce }; save(); },
+  async rotate() { const u = need(), old = u.fair; sync(u); if (u.open?.mines || u.open?.crash || u.open?.chicken) fail('Finish your open round before revealing the seed.'); u.fair = await newFair(); u.fair.client = old.client; u.fair.last = { server: old.server, hash: old.hash, client: old.client, bets: old.nonce }; save(); },
   setLimit(n) { const u = need(); u.limit = n > 0 ? Math.floor(n) : null; save(); },
   takeBreak(h) { need().breakUntil = Date.now() + h * 36e5; save(); },
-  demo(what) { const u = need(); if (what === 'points') u.points += 50000; if (what === 'timers') { u.wheelDay = null; u.cashAt = 0; u.breakUntil = 0; if (u.streak.day === today()) u.streak.day = today(Date.now() - DAY); } save(); },
+  demo(what) { const u = need(); if (what === 'points') credit(u, 1000); if (what === 'timers') { u.wheelDay = null; u.cashAt = 0; u.breakUntil = 0; if (u.streak.day === today()) u.streak.day = today(Date.now() - DAY); } save(); },
 };
 }

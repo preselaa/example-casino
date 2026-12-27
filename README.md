@@ -1,4 +1,4 @@
-# Crypto casino demo
+# Your Casino
 
 Accounts, balances, odds and game results run on Supabase. **All money is play money.** There is no build step: host the folder as it is.
 
@@ -9,11 +9,11 @@ Accounts, balances, odds and game results run on Supabase. **All money is play m
 | `js/art.js` | All game, prize and card art |
 | `js/store-supabase.js` | Live accounts, bets and rewards |
 | `js/store.js` | The same thing kept in the browser, used when Supabase is not set |
-| `js/games.js` | Animates Crash, Plinko, Mines and Dice |
+| `js/games.js` | Animates Cross the Road, Crash, Plinko, Mines and Dice |
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
 | `js/images.js` | Swap in your own pictures |
-| `supabase/schema.sql`, `supabase/02_packs.sql` | The whole backend. Run both, in that order, to set up a new project |
+| `supabase/*.sql` | The whole backend. Run `schema.sql`, `02_packs.sql`, then `03_cash_styles_chicken.sql` to set up a new project |
 
 ## Using your own pictures
 
@@ -23,12 +23,13 @@ Upload into `img/`, then add the file to the list in `js/images.js`. Names and s
 
 In the Supabase Table Editor:
 
-- `settings`: house edge (0.01 is 1%), points, pack cost, bet limit, welcome match, cashback
-- `plinko_payouts`: what each Plinko slot pays
-- `pack_tiers`: pack names and prices
-- `pack_odds`: the chance and card value for every pack
-- `case_items`: chances for prize cases (the site shows whatever is set here)
-- `levels`, `daily_rewards`, `promos`, `prizes`, `coins`: rewards, codes, prices and example coin rates
+- `settings`: house edge for crash, dice and mines, `chicken_edge` for Cross the Road, bet limit, welcome match, cashback
+- `plinko_boards`: what every slot pays, for 8 to 16 rows and four risk levels
+- `pack_tiers`: pack names, prices, lowest and highest pull
+- `pack_styles`, `pack_bands`: the Normal, High, Max and 50/50 odds, and the average payback of each
+- `cases`, `case_items`, `prizes`, `levels`, `daily_rewards`, `promos`, `coins`: everything else
+
+The site shows whatever is set here.
 
 ## Free bets
 

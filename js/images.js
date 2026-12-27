@@ -2,7 +2,7 @@
 // 1. Upload the picture into the img folder, using the name of the thing it replaces.
 // 2. Add its path to this list, in quotes with a comma after it. Anything not listed keeps the built-in art.
 //
-//   'packs/neon.png'       a whole pack. Tall, about 700 x 1036
+//   'packs/signature.png'       a whole pack. Tall, about 700 x 1036
 //   'cards/emberfox.jpg'   the picture on a card. About 600 x 700
 //   'games/crash.jpg'      a game tile. Tall, about 600 x 800
 //   'prizes/phone.png'     a rewards prize. Square, see-through background looks best
