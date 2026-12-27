@@ -38,7 +38,7 @@ A $0 bet plays the full game with no risk and pays nothing. Visitors can do this
 
 ## Balances and payments
 
-Players can't add balance themselves. The payment page makes a request with a live price, a 15 minute timer and an example address that can't receive crypto. Only the project owner can credit someone, in the Supabase SQL Editor:
+Players can't add balance themselves. The payment page makes a request with a live price, a 15 minute timer and the player's own address. Only the project owner can credit someone, in the Supabase SQL Editor:
 
 ```sql
 select id, usd, coin, status from payments where status = 'waiting';
@@ -50,24 +50,27 @@ Prices come from CoinGecko every 2 minutes. If they stop updating, new payment r
 
 ## Blockchain deposits (test networks)
 
-The database checks each player's address every minute and adds the balance once a payment has enough confirmations. There is no provider and no percentage fee. It runs on Bitcoin testnet4, Ethereum, Base and Arbitrum Sepolia, BNB testnet, Solana devnet and Tron Nile, and only admin accounts get an address.
+The database checks each player's address every minute and adds the balance once a payment has enough confirmations. There is no provider and no percentage fee. It runs on Bitcoin testnet4, Ethereum, Base and Arbitrum Sepolia, BNB testnet, Solana devnet and Tron Nile.
 
-1. `tools/make-wallet.mjs` makes a test wallet and a list of public addresses. Keep the words file private and never commit it.
-2. Load the public list with `select app.add_pool('btc', '["tb1q..."]');` (also `evm`, `trx`, `sol`).
-3. Run `12_start_watching.sql`.
+Each player's address is made by the `deposit-address` function the first time they open a deposit, and kept for good. The function only holds public keys, so it can't spend. Every later visit it works the address out again and refuses to show one that doesn't match. Solana keys are sealed as they are made, and only the wallet's recovery words open them.
+
+1. `tools/make-wallet.mjs` makes a test wallet. Keep the words private and never commit them.
+2. `tools/public-keys.mjs` prints the public keys. Put them in `supabase/functions/deposit-address/keys.ts` (see `keys.example.ts`), then deploy the function.
+3. Run `12_start_watching.sql` and `13_addresses_accounts_security.sql`.
 
 ## Admin dashboard
 
-Open `admin.html`. It shows profit, every bet, players, payouts, deposits, settings and a log of what admins changed. Make someone an admin in the Supabase SQL Editor:
+Open `admin.html`. Make someone an admin in the Supabase SQL Editor:
 
 ```sql
 select app.make_admin('username');
 select app.remove_admin('username');
 ```
 
-The database checks admin access on every action. Use a strong password on admin accounts.
-
-**Deposit addresses:** Admin dashboard > Settings > Deposit addresses, or the `deposit_addresses` table. The "don't send crypto" notice on the payment page is in `js/app.js` and stays until payments are really connected.
+- Admins need a password and a code from an authenticator app. Moving money, releasing holds and changing settings need a code from the last 15 minutes. The database checks this, not the page.
+- Admins can hold withdrawals, a whole account or one payout, pause games, deposits or withdrawals for everyone, and log a player out everywhere.
+- Admins can add up to `settings.admin_daily` of balance a day in total, and never to themselves.
+- Nobody can change deposit addresses or the activity log from the site.
 
 ## Referrals and bonuses
 

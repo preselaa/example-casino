@@ -8,6 +8,11 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
   const refresh = async () => { const n = ++gen, [d, k] = await Promise.all([rpc('me'), rpc('my_packs')]); if (n === gen) { user = { ...d, email, unopened: k.unopened, today: k.today, payout: k.payout, vault: d.vault.map(v => ({ ...v, ...k.cards[v.id] })) }; tell(); } };
   let flying = 0, timer; const soon = () => { clearTimeout(timer); timer = setTimeout(() => flying ? soon() : user && refresh().catch(() => { }), 700); };
   const call = async (f, a) => { const d = await rpc(f, a); await refresh(); return d; };
+  // Checks a password without touching the current login.
+  const sure = async password => { if (!password) throw new Error('Enter your current password.'); const t = supabase.createClient(C.supabase.url, C.supabase.key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'check' } }), { data, error } = await t.auth.signInWithPassword({ email, password }); if (error) throw new Error('Your current password isn’t right.'); if (data.session) await t.auth.signOut({ scope: 'local' }).catch(() => { }); };
+  const needsCode = async () => { const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); return data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2'; };
+  const factor = async () => { const { data, error } = await sb.auth.mfa.listFactors(); if (error) say(error); return data.totp.find(f => f.status === 'verified'); };
+  const tryCode = async (factorId, code) => { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: String(code).replace(/\D/g, '') }); if (error) throw new Error('That code didn’t work. Use the newest one in your app.'); };
   const signedIn = async s => { email = s.user.email; await refresh(); return user; };
   const S = {
     remote: true, ready: false, CASES: [], packTiers: () => tiers, packStyles: () => styles, wins: () => rpc('recent_wins'), race: () => rpc('race'),
@@ -20,7 +25,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/vendor/supabase-2.121.0.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the account system.')); document.head.append(s); });
       sb = supabase.createClient(C.supabase.url, C.supabase.key, { auth: { flowType: 'pkce' } });
       sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') setTimeout(onRecovery); if (ev === 'SIGNED_OUT' && user) { gen++; user = null; setTimeout(tell); } });
-      const [k, pk, gd] = await Promise.all([rpc('catalog'), rpc('pack_catalog'), rpc('game_data').catch(() => null)]); if (gd) Object.assign(TABLES, gd); else { S.basic = true; GAMES.splice(0, GAMES.length, ...GAMES.filter(g => !Fair.need(g.id) && !['hilo', 'pump', 'poker'].includes(g.id))); } // newer games stay hidden until 08_more_games.sql has run
+      const [k, pk, gd, dn] = await Promise.all([rpc('catalog'), rpc('pack_catalog'), rpc('game_data').catch(() => null), rpc('deposit_nets').catch(() => [])]); S.payNets = dn || []; if (gd) Object.assign(TABLES, gd); else { S.basic = true; GAMES.splice(0, GAMES.length, ...GAMES.filter(g => !Fair.need(g.id) && !['hilo', 'pump', 'poker'].includes(g.id))); } // newer games stay hidden until 08_more_games.sql has run
       const s = k.settings;
       tiers = pk.packs.map((p, i) => ({ ...C.packs.find(x => x.id === p.id) || C.packs[i % C.packs.length], id: p.id, name: p.name, price: +p.price, min: +p.min, max: +p.max }));
       styles = pk.styles.map(x => ({ ...x, payback: +x.payback, bands: x.bands.map(b => [b.w, b.lo, b.hi]) }));
@@ -28,7 +33,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       Object.assign(C, { edge: +s.house_edge, chickenEdge: +s.chicken_edge, towersEdge: +s.towers_edge, dailyUnlock: +s.daily_unlock, maxWin: +s.max_win, maxBet: +s.max_bet, plinko: k.plinko, cashback: +s.cashback, refBonus: +s.ref_bonus, refMin: +s.ref_min, welcome: { match: +s.match_rate, max: +s.match_max, playthrough: s.match_playthrough }, streak: k.streak, wheel: k.wheel, levels: k.levels.map((l, i) => ({ ...C.levels[i], name: l.name, at: +l.at_usd, reward: +l.reward_usd })) });
       k.prizes.forEach(p => { const x = PRIZES.find(x => x.id === p.id); if (x) { x.price = +p.price; x.name = p.name; } });
       S.CASES = k.cases.map((c, i) => ({ ...local.CASES.find(l => l.id === c.id) || local.CASES[i % 3], id: c.id, name: c.name, cost: +c.cost, items: c.items.map(({ weight, usd, packs, prize }) => ({ w: +weight, usd, packs, prize })) }));
-      const { data } = await sb.auth.getSession(); if (data.session) try { await signedIn(data.session); } catch { await sb.auth.signOut(); }
+      const { data } = await sb.auth.getSession(); if (data.session) try { if (await needsCode()) await sb.auth.signOut({ scope: 'local' }); else await signedIn(data.session); } catch { await sb.auth.signOut(); }
       S.ready = true;
     },
     /* ----- accounts ----- */
@@ -39,13 +44,26 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       const { data, error } = await sb.auth.signUp({ email: e, password, options: { data: { username: name, adult: true, ref }, emailRedirectTo: location.origin + location.pathname } }); if (error) say(error);
       return data.session ? signedIn(data.session) : null; // null: they must confirm by email first
     },
-    async logIn({ email: e, password }) { const { data, error } = await sb.auth.signInWithPassword({ email: e.trim(), password }); if (error) say(/invalid login/i.test(error.message) ? { message: "That email and password don't match an account." } : error); return signedIn(data.session); },
+    async logIn({ email: e, password }) { const { data, error } = await sb.auth.signInWithPassword({ email: e.trim(), password }); if (error) say(/invalid login/i.test(error.message) ? { message: "That email and password don't match an account." } : error); if (await needsCode()) return null; return signedIn(data.session); }, // null: a code from their authenticator app is next
+    async logInCode({ code }) { const f = await factor(); if (!f) throw new Error('Log in again.'); await tryCode(f.id, code); const { data } = await sb.auth.getSession(); return signedIn(data.session); },
     async resetPassword({ email: e }) { const { error } = await sb.auth.resetPasswordForEmail(e.trim(), { redirectTo: location.origin + location.pathname }); if (error) say(error); },
     async newPassword({ password }) { if (password.length < 8) throw new Error('Use at least 8 characters for the password.'); const { data, error } = await sb.auth.updateUser({ password }); if (error) say(error); email = data.user.email; await refresh(); },
     async logOut() { await sb.auth.signOut(); gen++; user = null; tell(); },
     async deleteAccount() { await rpc('delete_me'); await sb.auth.signOut({ scope: 'local' }); gen++; user = null; tell(); },
+    /* ----- account settings ----- */
+    security: () => rpc('my_security'), changeName: ({ name }) => call('change_username', { name: name.trim() }),
+    async changeEmail({ email: e, password }) { e = e.trim(); if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Enter a valid email.'); if (e.toLowerCase() === email.toLowerCase()) throw new Error('That’s already your email.'); await sure(password); const { data, error } = await sb.auth.updateUser({ email: e }, { emailRedirectTo: location.origin + location.pathname }); if (error) say(error); email = data.user.email; await refresh(); return !data.user.new_email; }, // false: they still have to confirm by email
+    async changePassword({ password, next, again }) { if (next.length < 10) throw new Error('Use at least 10 characters for the new password.'); if (next !== again) throw new Error('The two new passwords don’t match.'); if (next === password) throw new Error('Pick a password you’re not using now.'); await sure(password); const { error } = await sb.auth.updateUser({ password: next }); if (error) say(error); await sb.auth.signOut({ scope: 'others' }); },
+    async logOutOthers() { const { error } = await sb.auth.signOut({ scope: 'others' }); if (error) say(error); },
+    async start2fa() { const { data } = await sb.auth.mfa.listFactors(); for (const f of data?.all || []) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id }); const r = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: C.name, friendlyName: 'App ' + Date.now() }); if (r.error) say(r.error); return { id: r.data.id, uri: r.data.totp.uri, secret: r.data.totp.secret }; },
+    finish2fa: (id, code) => tryCode(id, code),
+    async stop2fa({ code }) { const f = await factor(); if (!f) return; await tryCode(f.id, code); const { error } = await sb.auth.mfa.unenroll({ factorId: f.id }); if (error) say(error); await sb.auth.refreshSession(); },
     /* ----- wallet ----- */
-    setCoin: c => call('set_coin', { c }), startPayment: ({ coin, net, usd }) => rpc('start_payment', { c: coin, net, amount: usd }), payments: () => rpc('my_payments'), deposits: () => rpc('my_deposits').catch(() => []), cancelPayment: pid => rpc('cancel_payment', { pid }), refresh: () => refresh(),
+    setCoin: c => call('set_coin', { c }), 
+    async startPayment({ coin, net, usd }) { // the server makes the player's own address first, then opens the payment
+      const { data, error } = await sb.functions.invoke('deposit-address', { body: { coin, net } }); if (error || !data?.address) { let m; try { m = (await error.context.json()).error; } catch { } throw new Error(m || 'Couldn’t make your address. Try again.'); }
+      const x = await rpc('start_payment', { c: coin, net, amount: usd }); if (x.address !== data.address) throw new Error('Something isn’t right with this address. Don’t send anything. Contact support.'); return x; },
+     payments: () => rpc('my_payments'), deposits: () => rpc('my_deposits').catch(() => []), cancelPayment: pid => rpc('cancel_payment', { pid }), refresh: () => refresh(),
     prices: async () => { const p = await rpc('prices'); C.coins.forEach(c => { if (p.coins[c.id]) c.rate = +p.coins[c.id].usd; }); return p; },
     withdraw: ({ coin, net, usd, address }) => call('play_withdraw', { c: coin, net, amount: usd, addr: address }), refs: () => rpc('my_refs'),
     /* ----- games ----- */
