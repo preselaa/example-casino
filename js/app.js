@@ -1,0 +1,250 @@
+// Pages, dialogs and clicks. Pages are functions that return HTML; the address hash picks one.
+{
+const $ = (s, r = document) => r.querySelector(s), S = Store, C = CONFIG;
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const usd = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), int = n => Math.round(n).toLocaleString('en-US');
+const wait = ms => new Promise(r => setTimeout(r, FX.calm ? 30 : ms));
+const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const game = id => GAMES.find(g => g.id === id), prize = id => PRIZES.find(p => p.id === id);
+const TOK = {
+  points: '<svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="17" fill="#a8640a"/><circle cx="20" cy="19" r="17" fill="#ffc83d"/><circle cx="20" cy="19" r="12.500" fill="#e59a14"/><path d="m20 10 2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L20 24.200l-5.600 3 1.100-6.200-4.500-4.400 6.200-.9z" fill="#fff3c4"/></svg>',
+  usd: '<svg viewBox="0 0 40 40"><circle cx="20" cy="22" r="17" fill="#056a43"/><circle cx="20" cy="19" r="17" fill="#12d98a"/><circle cx="20" cy="19" r="12.500" fill="#0a9e64"/><text x="20" y="25.500" font-size="18" font-weight="800" text-anchor="middle" fill="#fff">$</text></svg>',
+  packs: '<svg viewBox="0 0 40 40"><path d="M8 3h24v34H8z" fill="#5a22e8"/><path d="M20 3h12v34H20z" fill="#ff3d8b"/><path d="M8 3h24v5H8zM8 33h24v4H8z" fill="#fff" opacity=".6"/><path d="m20 12 6 8-6 8-6-8z" fill="#ffc83d"/></svg>',
+};
+const what = r => r.points ? `${int(r.points)} points` : r.usd ? usd(r.usd) : r.packs ? `${r.packs} pack${r.packs > 1 ? 's' : ''}` : prize(r.prize).name;
+const pic = r => r.prize ? prize(r.prize).art : TOK[r.points ? 'points' : r.usd ? 'usd' : 'packs'];
+const mark = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 1 37 10.500v19L20 39 3 29.500v-19z" fill="#7b46ff"/><path d="M20 1 37 10.500v19L20 39z" fill="#4a1fc0"/><path d="m20 9 9 11-9 11-9-11z" fill="#ffc83d"/><path d="m20 9 9 11-9 11z" fill="#e59a14"/></svg>`;
+const NAV = [['lobby', 'Lobby', 'home'], ['originals', 'Originals', 'star'], ['slots', 'Slots', 'reel'], ['live', 'Live casino', 'live'], 0, ['rewards', 'Rewards shop', 'gift'], ['packs', 'Rip packs', 'pack'], ['cases', 'Prize cases', 'box'], ['vault', 'My vault', 'vault'], 0, ['bonuses', 'Bonuses', 'point'], ['vip', 'VIP levels', 'crown'], ['race', 'Weekly race', 'cup'], 0, ['account', 'Account', 'user'], ['fair', 'Provably fair', 'shield']];
+
+/* ---------- toasts and dialogs ---------- */
+const toast = m => { const d = document.createElement('div'); d.textContent = m; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); };
+const modal = $('#modal');
+const open = (h, wide) => { modal.className = wide ? 'wide' : ''; modal.innerHTML = `<div class="dlg">${h}</div>`; if (!modal.open) modal.showModal(); };
+const close = () => modal.open && modal.close();
+modal.addEventListener('click', e => e.target === modal && close());
+const dh = t => `<div class="row"><h2>${t}</h2><button class="ib push" data-act="close" aria-label="Close">${icon('x')}</button></div>`;
+const need = () => S.user || (auth('signup'), null);
+
+const auth = mode => {
+  const f = (id, l, type, ac, ph = '') => `<label class="f" for="${id}">${l}<input id="${id}" name="${id.slice(2)}" type="${type}" autocomplete="${ac}" placeholder="${ph}" required></label>`;
+  const tabs = `<div class="tabs"><button data-act="auth" data-v="signup" class="${mode === 'signup' ? 'on' : ''}">Sign up</button><button data-act="auth" data-v="login" class="${mode === 'login' ? 'on' : ''}">Log in</button></div>`;
+  const body = { signup: `${dh('Create your account')}${tabs}<form data-form="signup" novalidate>${f('a-email', 'Email', 'email', 'email', 'name@example.com')}${f('a-name', 'Username', 'text', 'username')}${f('a-password', 'Password', 'password', 'new-password', 'At least 8 characters')}<label class="chk" for="a-adult"><input type="checkbox" id="a-adult" name="adult"><span>I'm ${C.minAge} or older and understand this demo uses play money.</span></label><p class="err" role="alert"></p><button class="btn go wide">Create account</button></form>`,
+    login: `${dh('Welcome back')}${tabs}<form data-form="login" novalidate>${f('a-email', 'Email', 'email', 'email', 'name@example.com')}${f('a-password', 'Password', 'password', 'current-password')}<p class="err" role="alert"></p><button class="btn go wide">Log in</button><button type="button" class="lnk" data-act="auth" data-v="reset">Forgot your password?</button></form>`,
+    reset: `${dh('Set a new password')}<p class="soft">In this demo you can reset it right here. The live site will email a link first.</p><form data-form="reset" novalidate>${f('a-email', 'Email', 'email', 'email', 'name@example.com')}${f('a-password', 'New password', 'password', 'new-password', 'At least 8 characters')}<p class="err" role="alert"></p><button class="btn go wide">Save new password</button></form>` }[mode];
+  open(`${body}<button class="btn wide" data-act="example">Use the example account</button><p class="soft small">Accounts are saved only in this browser. Use a made-up password.</p>`);
+};
+
+/* ---------- wallet ---------- */
+let W = { tab: 'deposit', coin: 'BTC', net: 0 };
+const qr = seed => { let s = 7, o = ''; for (const c of seed) s = (s * 31 + c.charCodeAt(0)) % 9973; for (let i = 0; i < 225; i++) { s = (s * 137 + 73) % 9973; if (s % 2) o += `M${i % 15} ${i / 15 | 0}h1v1h-1z`; } return `<svg viewBox="0 0 15 15"><path d="${o}" fill="#1c1236"/></svg>`; };
+const wallet = tab => {
+  if (!need()) return; if (tab) W.tab = tab; const c = S.coin(W.coin), u = S.user, dep = W.tab === 'deposit', nets = `<label class="f" for="w-net">Network<select id="w-net" name="net">${c.nets.map((n, i) => `<option value="${i}"${i === W.net ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+  const bal = (u.bal[c.id] || 0);
+  open(`${dh('Wallet')}<div class="tabs">${['deposit', 'withdraw', 'history'].map(t => `<button data-act="wtab" data-v="${t}" class="${W.tab === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>${W.tab === 'history' ? txList(u) : `
+  <div class="pick">${C.coins.map(k => `<button data-act="wcoin" data-v="${k.id}" class="${k.id === c.id ? 'on' : ''}" aria-pressed="${k.id === c.id}">${coin(k.id)}${k.id}</button>`).join('')}</div>
+  <p class="row"><span class="soft">Your ${c.name}</span><b class="push num">${bal.toFixed(c.dp)} ${c.id} <span class="soft">(${usd(bal * c.rate)})</span></b></p>
+  <form data-form="${W.tab}" novalidate>${nets}
+  ${dep ? `<div class="addr"><div class="qr">${qr(c.id + W.net)}<b>Demo</b></div><div><p class="soft small">Example address. Don't send real crypto.</p><code>demo-${c.id.toLowerCase()}-not-a-real-address</code></div></div>` : `<label class="f" for="w-addr">Send to<input id="w-addr" name="address" placeholder="Your ${c.id} address" autocomplete="off"></label>`}
+  <label class="f" for="w-usd">Amount in dollars<input id="w-usd" name="usd" type="number" inputmode="decimal" value="${dep ? 100 : 20}" min="0"></label>
+  ${dep ? `<div class="row">${[25, 100, 250, 500].map(n => `<button type="button" class="btn sm" data-act="amt" data-v="${n}">$${n}</button>`).join('')}</div>` : ''}
+  <p class="small soft" id="w-eq"></p><p class="err" role="alert"></p><button class="btn go wide">${dep ? 'Send example deposit' : 'Withdraw'}</button></form>
+  ${dep && !u.firstDeposit ? `<p class="small gold">First deposit: we match it 100%, up to ${usd(C.welcome.max)}. The match unlocks after you bet it ${C.welcome.playthrough} times.</p>` : ''}`}`); eq();
+};
+const eq = () => { const i = $('#w-usd'), c = S.coin(W.coin); if (i) $('#w-eq').textContent = `About ${(+i.value / c.rate).toFixed(c.dp)} ${c.id} at the example rate of ${usd(c.rate)}.`; };
+const txList = u => u.tx.length ? `<ul class="list">${u.tx.slice(0, 30).map(t => `<li>${coin(t.coin)}<span>${t.type}<small>${esc(t.note)}, ${when(t.t)}</small></span><span class="r num"><b class="${t.usd > 0 ? 'good' : ''}">${t.usd > 0 ? '+' : ''}${usd(t.usd)}</b><small>${t.status}</small></span></li>`).join('')}</ul>` : '<p class="soft">Nothing here yet. Your deposits, withdrawals and bonuses will show up in this list.</p>';
+const betList = u => u.bets.length ? `<ul class="list">${u.bets.slice(0, 20).map(b => { const g = game(b.game); return `<li><span class="th" style="--a:${g.a};--b:${g.b}">${g.art}</span><span>${g.name}<small>${when(b.t)}</small></span><span class="r num"><b class="${b.pay > b.stake ? 'good' : ''}">${b.pay ? '+' + usd(b.pay) : '$0.00'}</b><small>Bet ${usd(b.stake)}</small></span></li>`; }).join('')}</ul>` : '<p class="soft">No bets yet. Try Crash, Plinko, Mines or Dice.</p>';
+
+/* ---------- pieces ---------- */
+const tile = g => `<a class="tile" href="#play-${g.id}" style="--a:${g.a};--b:${g.b}">${g.art}${g.play ? '<em>Playable</em>' : ''}<b>${g.name}</b></a>`;
+const lane = (t, group) => `<section><div class="head"><h2>${t}</h2><a class="push" href="#${group}">See all</a><button class="ib" data-act="lane" data-v="-1" aria-label="Scroll left">${icon('left')}</button><button class="ib" data-act="lane" data-v="1" aria-label="Scroll right">${icon('right')}</button></div><div class="lane">${GAMES.filter(g => g.group === group).map(tile).join('')}</div></section>`;
+const face = c => { const k = CREATURES.find(x => x.name === c.name); return `<span class="face ${k.rarity}"><span class="w" style="--a:${k.a};--b:${k.b}">${k.art}</span><b>${k.name}</b><span class="m"><span>${k.rarity[0].toUpperCase() + k.rarity.slice(1)}</span><span>${int(S.WORTH[k.rarity])}</span></span></span>`; };
+const pts = () => `<span class="pts num">${TOK.points}<span data-pts>${S.user ? int(S.user.points) : 0}</span> points</span>`;
+const page = (t, sub, right = '') => `<div class="row"><div><h1>${t}</h1><p class="soft" style="margin-top:8px;max-width:62ch">${sub}</p></div><div class="push">${right}</div></div>`;
+const join = t => `<div class="none"><h2>${t}</h2><p class="soft">It takes a few seconds, and it's all play money.</p><div class="row"><button class="btn go" data-act="auth" data-v="signup">Sign up</button><button class="btn" data-act="example">Use the example account</button></div></div>`;
+const NAMES = ['Lu***9', 'ro***x', 'Ka***e', 'mi***0', 'Ze***a', 'Bl***k', 'Ti***7', 'Os***n', 'vi***o', 'Ha***t'];
+const reel = (id, i) => `<div class="reel"><div data-reel="${i}"><span>${coin(id)}</span></div></div>`;
+let q = '', cat = 'all';
+
+const results = () => { const l = GAMES.filter(g => (cat === 'all' || cat === g.group || (cat === 'play' && g.play)) && g.name.toLowerCase().includes(q.trim().toLowerCase())); return l.length ? `<div class="grid">${l.map(tile).join('')}</div>` : `<div class="none"><h2>No games match that</h2><p class="soft">Check the spelling or clear the search.</p><button class="btn" data-act="clear">Clear search</button></div>`; };
+const lanes = () => q.trim() || cat !== 'all' ? results() : `${lane('Originals', 'originals')}${lane('Slots', 'slots')}${lane('Live casino', 'live')}`;
+
+/* ---------- pages ---------- */
+const PAGES = {
+  lobby: () => `
+  <section class="hero" aria-label="Offers"><div class="slides" id="slides" tabindex="0">
+    <article class="slide" style="--c:#5a22e8;--r:#6f3bff"><div class="txt"><h1>Double your first deposit</h1><p>We match it 100%, up to ${usd(C.welcome.max).replace('.00', '')} in play money, in any of twelve coins.</p><button class="btn au pulse" data-act="${S.user ? 'wallet' : 'auth'}" data-v="${S.user ? 'deposit' : 'signup'}">${S.user ? 'Make an example deposit' : 'Create account'}</button><p class="fine">The match unlocks after you bet it ${C.welcome.playthrough} times.</p></div>
+      <div class="cab"><div class="cabin bulbs"><div class="cabt">Triple coin</div><div class="reels">${['BTC', 'ETH', 'SOL'].map(reel).join('')}</div><div class="cabm" id="cabm">Pull the lever, just for fun</div></div><button class="lever" data-act="lever" aria-label="Pull the lever"><i></i></button></div></article>
+    <article class="slide" style="--c:#c21a5e;--r:#d62f74"><div class="txt"><h1>Rip a pack, keep the cards</h1><p>Tear the foil and flip five beasts. Keep them in your vault or swap them for points.</p><a class="btn au" href="#packs">Rip a pack</a></div><div class="fan">${face(CREATURES[4])}${packArt()}${face(CREATURES[9])}</div></article>
+    <article class="slide" style="--c:#00705f;--r:#0b8472"><div class="txt"><h1>Turn points into prizes</h1><p>Every $1 you bet earns ${C.pointsPerUsd} points. Spend them on phones, watches, sneakers and graded cards.</p><a class="btn au" href="#rewards">Open the rewards shop</a><p class="fine">Example prizes. Nothing ships from this demo.</p></div><div class="loot">${['phone', 'watch', 'slab', 'shoe', 'console', 'bag'].map(p => `<div>${prize(p).art}</div>`).join('')}</div></article>
+  </div><div class="dots"><i class="on"></i><i></i><i></i></div><div class="hbtn"><button data-act="slide" data-v="-1" aria-label="Previous offer">${icon('left')}</button><button data-act="slide" data-v="1" aria-label="Next offer">${icon('right')}</button></div></section>
+  <section><div class="tools"><label class="find" for="q">${icon('search')}<input id="q" type="search" placeholder="Search games" aria-label="Search games" value="${esc(q)}"></label><div class="chips">${[['all', 'All games'], ['play', 'Playable now'], ['originals', 'Originals'], ['slots', 'Slots'], ['live', 'Live casino']].map(c => `<button class="chip ${cat === c[0] ? 'on' : ''}" data-act="cat" data-v="${c[0]}">${c[1]}</button>`).join('')}</div></div></section>
+  <div id="lanes" style="display:grid;gap:30px">${lanes()}</div>
+  <section class="jack bulbs"><p>Example jackpot</p><b id="jack">$1,284,310.55</b><p class="small">For show only. It isn't connected to any game.</p></section>
+  <section class="wins"><div class="row"><h2>Recent wins</h2><span class="soft small">Made-up examples until real players join</span></div><div class="belt"><ul>${[0, 1].map(k => Array.from({ length: 12 }, (_, i) => { const g = GAMES[(i * 7 + 2) % GAMES.length], c = C.coins[(i * 5) % 12].id; return `<li${k ? ' aria-hidden="true"' : ''}><span class="th" style="--a:${g.a};--b:${g.b}">${g.art}</span><span>${g.name}<b class="num">${usd([84.2, 1210, 33.5, 412.75, 96, 2280.4, 18.9, 640, 55.25, 129.6, 905.1, 47][i])}</b></span>${coin(c)}</li>`; }).join('')).join('')}</ul></div></section>
+  <section><div class="head"><h2>Pay with twelve coins</h2></div><div class="coinwall">${C.coins.map(c => `<button data-act="coinpay" data-v="${c.id}">${coin(c.id)}${c.name}</button>`).join('')}</div></section>`,
+
+  originals: () => page('Originals', 'Quick games made for this site. Crash, Plinko, Mines and Dice work now. The rest are previews.') + `<div class="grid">${GAMES.filter(g => g.group === 'originals').map(tile).join('')}</div>`,
+  slots: () => page('Slots', 'Preview tiles with original art. A licensed game provider plugs in here later.') + `<div class="grid">${GAMES.filter(g => g.group === 'slots').map(tile).join('')}</div>`,
+  live: () => page('Live casino', 'Preview tables. Live dealer streams come from a provider once the site is licensed.') + `<div class="grid">${GAMES.filter(g => g.group === 'live').map(tile).join('')}</div>`,
+  play: id => { const g = game(id); if (!g) return PAGES.lobby(); const more = GAMES.filter(x => x.play && x.id !== id);
+    return `<div class="row"><h1>${g.name}</h1><a class="btn sm push" href="#lobby">All games</a></div>${g.play ? Games.html(id) : `<div class="none" style="padding:26px"><div class="gamebig tile" style="--a:${g.a};--b:${g.b}">${g.art}</div><h2>${g.name} is a preview</h2><p class="soft">This tile shows where the game will go. Try one that works now.</p></div>`}<section><div class="head"><h2>Playable now</h2></div><div class="grid">${more.map(tile).join('')}</div></section>`; },
+
+  rewards: () => { const u = S.user; const bg = { Tech: ['#2f8bff', '#1733b8'], Style: ['#ff4fa0', '#8a1290'], Collectibles: ['#ffb52b', '#d9541a'], 'Big prizes': ['#12c98a', '#056a63'] };
+    return page('Rewards shop', `Every $1 you bet earns ${C.pointsPerUsd} points. Prizes go to your vault, where you can ship them or swap them back.`, pts()) + `<div class="grid pz">${PRIZES.map(p => `<article class="prize"><div class="pic" style="--a:${bg[p.type][0]};--b:${bg[p.type][1]}">${p.art}</div><div class="in"><div><h3>${p.name}</h3><p class="soft small">${p.type}</p><p class="gold num">${int(p.pts)} points</p></div>${u && u.points < p.pts ? `<div class="bar" role="img" aria-label="${Math.floor(u.points / p.pts * 100)}% of the way"><i style="width:${u.points / p.pts * 100}%"></i></div>` : ''}<button class="btn sm ${u && u.points >= p.pts ? 'go' : ''}" data-act="redeem" data-v="${p.id}">${u && u.points < p.pts ? `Need ${int(p.pts - u.points)}` : 'Get prize'}</button></div></article>`).join('')}</div>` + '<p class="soft small">Example prizes with original art. Nothing ships from this demo.</p>'; },
+
+  packs: () => { const u = S.user, t = Object.values(S.RARITY).reduce((a, b) => a + b); return page('Rip packs', `Five cards a pack. A pack costs ${int(S.PACK_COST)} points, and free ones come from bonuses.`, pts()) + `<div class="ripz" id="rip">${packStage()}</div>
+    <div class="two"><section class="card"><h2>Odds for each card</h2><div class="odds">${Object.entries(S.RARITY).map(([k, w]) => `<div class="${k}"><b>${k}</b><span class="bar"><i style="width:${Math.max(1.5, w)}%"></i></span><span class="num">${+(w / t * 100).toFixed(1)}%</span></div>`).join('')}</div></section><section class="card"><h2>What a card swaps for</h2><div class="odds">${Object.entries(S.WORTH).map(([k, w]) => `<div class="${k}" style="grid-template-columns:1fr auto"><b>${k}</b><span class="num">${int(w)} points</span></div>`).join('')}</div></section></div>
+    <section><div class="head"><h2>The twelve beasts</h2></div><div class="grid">${CREATURES.map(face).join('')}</div></section>`; },
+
+  cases: () => page('Prize cases', 'Open with points. Every item and its odds are listed before you spin.', pts()) + `<div class="three">${S.CASES.map(c => `<article class="case" style="--a:${c.a};--b:${c.b}"><div class="set">${c.items.filter(i => i.prize).slice(-3).map(pic).join('') || TOK.packs}</div><h2>${c.name}</h2><button class="btn au" data-act="case" data-v="${c.id}">View for ${int(c.cost)} points</button></article>`).join('')}</div>`,
+
+  vault: () => { const u = S.user; return page('My vault', 'Everything you win lands here. Ship it, or swap it for points.', pts()) + (!u ? join('Sign up to start a vault') : !u.vault.length ? '<div class="none"><h2>Your vault is empty</h2><p class="soft">Rip a pack or redeem a prize to fill it.</p><a class="btn go" href="#packs">Rip a pack</a></div>' : `<div class="grid pz">${u.vault.slice(0, 120).map(v => `<article class="prize"><div class="pic" style="--a:#3a2f86;--b:#1d1650">${v.kind === 'card' ? `<div style="width:min(130px,100%)">${face(v)}</div>` : prize(v.ref).art}</div><div class="in"><h3>${v.name}</h3>${v.state === 'Kept' ? `<button class="btn sm vi" data-act="swap" data-v="${v.id}">Swap for ${int(v.worth)}</button>${v.kind === 'prize' ? `<button class="btn sm" data-act="ship" data-v="${v.id}">Ship to me</button>` : ''}` : `<p class="good">${v.state}</p>`}</div></article>`).join('')}</div>`); },
+
+  bonuses: () => { const u = S.user, st = S.streak(), cb = S.cashback(), rdy = cb.next < Date.now(), b = u?.bonus; return page('Bonuses', 'Come back daily for a chest and a spin. Cashback pays weekly.', '') + `
+    <section class="card"><div class="row"><h2>Daily chest</h2><button class="btn sm go push" data-act="chest" ${u && !st.ready ? 'disabled' : ''}>${u && !st.ready ? 'Back tomorrow' : 'Open today’s chest'}</button></div><div class="days">${C.streak.map((r, i) => `<div class="${i < st.n ? 'got' : i === st.n && (st.ready || !u) ? 'now' : ''}">Day ${i + 1}${pic(r)}<span>${what(r).replace(' points', '')}</span></div>`).join('')}</div><p class="soft small">Miss a day and the row starts over.</p></section>
+    <div class="two"><section class="card"><h2>Daily wheel</h2>${wheelArt()}<button class="btn au wide" data-act="spin" ${u && !S.wheelReady() ? 'disabled' : ''}>${u && !S.wheelReady() ? 'Spun today' : 'Spin the wheel'}</button><p class="soft small">One free spin a day. Each of the 12 slices is equally likely.</p></section>
+    <div style="display:grid;gap:16px;align-content:start"><section class="card"><h2>Welcome match</h2>${b ? `<p>${usd(b.amount)} unlocks after ${usd(Math.max(0, b.need - b.done))} more in bets.</p><div class="bar"><i style="width:${Math.min(100, b.done / b.need * 100)}%"></i></div>` : u?.firstDeposit ? '<p class="soft">You’ve finished this one.</p>' : `<p class="soft">100% on your first deposit, up to ${usd(C.welcome.max)}. Bet the match ${C.welcome.playthrough} times to unlock it.</p><button class="btn go" data-act="wallet" data-v="deposit">Make an example deposit</button>`}</section>
+    <section class="card"><h2>Weekly cashback</h2><p class="soft">${C.cashback * 100}% of what you lost since the last payout.</p><div class="row"><b class="num" style="font:800 28px var(--disp)">${usd(cb.usd)}</b><button class="btn sm go push" data-act="cash" ${u && (!rdy || cb.usd < .01) ? 'disabled' : ''}>${u && !rdy ? 'Paid this week' : 'Claim cashback'}</button></div></section>
+    <section class="card"><h2>Promo code</h2><form data-form="promo" class="row" novalidate><span class="f" style="flex:1 1 150px"><input id="promo" name="code" placeholder="Try WELCOME" aria-label="Promo code" autocomplete="off"></span><button class="btn go">Apply</button></form><p class="soft small">Example codes: ${Object.keys(C.promos).join(', ')}</p></section>
+    <section class="card"><h2>Invite friends</h2><p class="soft">Your link will pay out once accounts are online.</p><div class="row"><code class="small" style="flex:1;overflow-wrap:anywhere">yoursite.com/?ref=${u ? esc(u.name) : 'yourname'}</code><button class="btn sm" data-act="copy">${icon('copy')}Copy</button></div></section></div></div>`; },
+
+  vip: () => { const u = S.user, l = S.level(), n = C.levels[l + 1]; return page('VIP levels', 'Every dollar you bet counts. Each new level pays a one-time reward.') + (u ? `<section class="card"><div class="row"><h2>You're ${C.levels[l].name}</h2><span class="push num soft">${usd(u.xp)} bet so far</span></div>${n ? `<div class="bar"><i style="width:${(u.xp - C.levels[l].at) / (n.at - C.levels[l].at) * 100}%;background:${n.color}"></i></div><p class="soft">${usd(n.at - u.xp)} more to reach ${n.name}.</p>` : '<p class="soft">That’s the top level.</p>'}</section>` : '') + `<div class="five">${C.levels.map((v, i) => `<div class="lv ${u && i === l ? 'cur' : ''}" style="--k:${v.color}">${icon('crown')}<h3>${v.name}</h3><p class="soft small num">${usd(v.at).replace('.00', '')} bet</p>${i ? `<p class="gold num"><b>${usd(v.reward).replace('.00', '')} reward</b></p>` : '<p class="soft">Start here</p>'}${u && i && i <= l ? u.claimed.includes(i) ? '<p class="good">Claimed</p>' : `<button class="btn sm go" data-act="level" data-v="${i}">Claim</button>` : ''}</div>`).join('')}</div>${u ? '' : join('Sign up to start at Bronze')}`; },
+
+  race: () => { const u = S.user, week = u ? u.bets.filter(b => b.t > Date.now() - 6048e5).reduce((s, b) => s + b.stake, 0) : 0, d = new Date(), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - d.getDay()) % 7 + 1), left = end - d, P = ['watch', 'console', 'shoe'];
+    const rows = NAMES.map((n, i) => ({ n, v: [48210, 39870, 31155, 22040, 17630, 12480, 8890, 5120, 2660, 940][i] })); if (u) rows.push({ n: u.name + ' (you)', v: week, me: 1 }); rows.sort((a, b) => b.v - a.v);
+    return page('Weekly race', `Bet the most this week to win. Ends Sunday at midnight, in ${Math.floor(left / 36e5)} hours.`) + `<div class="podium">${[1, 0, 2].map(i => `<div style="--a:${['#ffc83d', '#a7a2cc', '#d98a4e'][i]}55;--b:var(--panel);padding-bottom:${[44, 26, 14][i]}px">${prize(P[i]).art}<b>${['1st', '2nd', '3rd'][i]}</b>${prize(P[i]).name}</div>`).join('')}</div><section class="card"><ul class="list">${rows.map((r, i) => `<li ${r.me ? 'class="gold"' : ''}><b class="num" style="width:28px">${i + 1}</b><span>${esc(r.n)}</span><b class="r num">${usd(r.v)}</b></li>`).join('')}</ul></section><p class="soft small">Example players and totals. Your own row counts your real demo bets.</p>`; },
+
+  account: () => { const u = S.user; if (!u) return page('Account', 'Sign up or log in to see your balance, bets and limits.') + join('You’re not logged in'); const held = C.coins.filter(c => u.bal[c.id] > 0);
+    return page(esc(u.name), `${esc(u.email)}, ${C.levels[S.level()].name} level`, `<button class="btn sm" data-act="logout">${icon('out')}Log out</button>`) + `
+    <div class="two"><section class="card"><p class="soft">Total balance</p><b class="num" style="font:800 clamp(28px,5vw,40px) var(--disp)">${usd(S.total())}</b><div class="row"><button class="btn go" data-act="wallet" data-v="deposit">Deposit</button><button class="btn" data-act="wallet" data-v="withdraw">Withdraw</button></div>${held.length ? `<ul class="list">${held.map(c => `<li>${coin(c.id)}<span>${c.name}</span><span class="r num"><b>${usd(u.bal[c.id] * c.rate)}</b><small>${u.bal[c.id].toFixed(c.dp)} ${c.id}</small></span></li>`).join('')}</ul>` : '<p class="soft">No coins yet. Make an example deposit to start.</p>'}</section>
+    <section class="card"><h2>Recent bets</h2>${betList(u)}</section></div>
+    <div class="two"><section class="card"><h2>Wallet history</h2>${txList(u)}</section><div style="display:grid;gap:16px;align-content:start"><section class="card"><h2>Stay in control</h2><form data-form="limit" class="row" novalidate><label class="f" for="lim" style="flex:1 1 170px">Daily deposit limit in dollars<input id="lim" name="limit" type="number" min="0" placeholder="No limit" value="${u.limit || ''}"></label><button class="btn" style="align-self:end">Save limit</button></form><div class="row">${[[24, '1 day'], [168, '1 week']].map(b => `<button class="btn sm" data-act="break" data-v="${b[0]}">Take a ${b[1]} break</button>`).join('')}</div>${u.breakUntil > Date.now() ? `<p class="gold">You're on a break until ${when(u.breakUntil)}.</p>` : ''}</section>
+    <section class="card"><h2>Settings</h2><label class="chk" for="calm"><input id="calm" type="checkbox" ${FX.calm ? 'checked' : ''}>Reduce motion</label><label class="chk" for="snd"><input id="snd" type="checkbox" ${FX.mute ? '' : 'checked'}>Sound</label></section>
+    <section class="card"><h2>Demo tools</h2><p class="soft">For trying things out. Remove these before you launch.</p><div class="row"><button class="btn sm" data-act="demo" data-v="points">Add 50,000 points</button><button class="btn sm" data-act="demo" data-v="timers">Reset timers</button><button class="btn sm" data-act="wipe">Delete account</button></div></section></div></div>`; },
+
+  fair: () => { const f = S.user?.fair; return page('Provably fair', 'You can prove that no result was changed after you bet.') + `<div class="three">${[['Before you bet', 'We lock in a secret seed and show you its fingerprint. Changing the seed would change the fingerprint.'], ['When you bet', 'The result comes from that seed, your own seed and the bet number, so neither side controls it alone.'], ['Afterwards', 'Swap seeds to reveal the old one. Then rerun any bet below and compare.']].map(x => `<section class="card"><h3>${x[0]}</h3><p class="soft">${x[1]}</p></section>`).join('')}</div>
+    <div class="two">${f ? `<section class="card"><h2>Your seeds</h2><p class="soft small">Fingerprint of the hidden seed</p><code class="small" style="overflow-wrap:anywhere">${f.hash}</code><form data-form="client" class="row" novalidate><label class="f" for="cs" style="flex:1 1 160px">Your seed<input id="cs" name="client" value="${esc(f.client)}"></label><button class="btn" style="align-self:end">Save seed</button></form><p class="soft">Bets with this pair: ${f.nonce}</p><button class="btn vi" data-act="rotate">Reveal and swap seeds</button>${f.last ? `<p class="soft small">Last revealed seed (${f.last.bets} bets, your seed was ${esc(f.last.client)})</p><code class="small" style="overflow-wrap:anywhere">${f.last.server}</code>` : ''}</section>` : `<section class="card"><h2>Your seeds</h2><p class="soft">Log in to see and change yours.</p><button class="btn go" data-act="auth" data-v="login">Log in</button></section>`}
+    <section class="card"><h2>Check a bet</h2><form data-form="verify" novalidate><label class="f" for="v1">Revealed seed<input id="v1" name="server" value="${f?.last?.server || ''}"></label><label class="f" for="v2">Your seed<input id="v2" name="client" value="${esc(f?.last?.client || '')}"></label><label class="f" for="v3">Bet number, starting at 0<input id="v3" name="nonce" type="number" min="0" value="0"></label><button class="btn go">Check result</button><p class="err" role="alert"></p></form><div id="vout"></div></section></div>`; },
+};
+
+/* ---------- packs ---------- */
+const packStage = () => { const u = S.user; return `<div class="ray"></div><div class="pull" style="flex-direction:column;align-items:center;gap:22px"><div class="pk" id="pk"><div class="bt">${packArt()}</div><div class="t">${packArt()}</div><div class="cut"></div><div class="slit"></div></div><p style="text-align:center;font-weight:600">Swipe across the dashed line, or use the button</p><button class="btn au" data-act="rip">${u?.packs ? `Rip a free pack (${u.packs} left)` : `Rip for ${int(S.PACK_COST)} points`}</button></div>`; };
+let ripping = false;
+const rip = async () => {
+  if (ripping || !need()) return; ripping = true; let cards;
+  try { cards = await S.openPack(); } catch (e) { ripping = false; $('#pk')?.style.setProperty('--p', 0); return toast(e.message); }
+  const box = $('#rip'); FX.rip(); $('#pk').classList.add('off'); await wait(720); ripping = false; if (!box.isConnected) return;
+  FX.burst(30, box);
+  box.innerHTML = `<div class="ray"></div><div class="pull">${cards.map((c, i) => `<button class="flip ${c.rarity}" data-act="flip" style="animation-delay:${i * .09}s" aria-label="Flip card ${i + 1}" data-n="${c.name}, ${c.rarity}"><span><span class="bk">${icon('crown')}</span>${face(c)}</span></button>`).join('')}</div><div class="row" style="position:relative;margin-top:22px;justify-content:center" id="after"><button class="btn au" data-act="flipall">Flip all</button></div>`;
+  box.dataset.ids = cards.map(c => c.id);
+};
+const flip = b => { if (b.classList.contains('up')) return; b.classList.add('up'); b.setAttribute('aria-label', b.dataset.n); const hot = b.matches('.epic,.legendary'); FX.tap(); if (hot) { FX.win(1); FX.burst(b.matches('.legendary') ? 140 : 70, b); } if (!$('#rip .flip:not(.up)')) $('#after').innerHTML = `<button class="btn au" data-act="again">Next pack</button><button class="btn" data-act="swapall">Swap all five for points</button><a class="btn" href="#vault">See my vault</a>`; };
+let drag = null;
+document.addEventListener('pointerdown', e => { const p = e.target.closest('#pk'); if (p && !ripping) { const r = p.getBoundingClientRect(); drag = { p, x: e.clientX, w: r.width, v: 0 }; e.preventDefault(); } });
+document.addEventListener('pointermove', e => { if (drag) { const v = Math.min(1, Math.abs(e.clientX - drag.x) / (drag.w * .8)); drag.v = v; drag.p.style.setProperty('--p', v); $('.t', drag.p).style.transform = `rotate(${v * 7}deg) translateY(${-v * 12}px)`; } else { const t = e.pointerType === 'mouse' && e.target.closest?.('.tile'); if (t && !FX.calm) { const r = t.getBoundingClientRect(); t.style.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * 18 + 'deg'); t.style.setProperty('--rx', (.5 - (e.clientY - r.top) / r.height) * 14 + 'deg'); } } });
+document.addEventListener('pointerout', e => { const t = e.target.closest?.('.tile'); if (t && !t.contains(e.relatedTarget)) { t.style.setProperty('--rx', '0deg'); t.style.setProperty('--ry', '0deg'); } });
+const drop = () => { if (!drag) return; const d = drag; drag = null; $('.t', d.p).style.transform = ''; if (d.v > .6) rip(); else d.p.style.setProperty('--p', 0); };
+document.addEventListener('pointerup', drop); document.addEventListener('pointercancel', drop);
+
+/* ---------- cases and wheel ---------- */
+const rc = w => w >= 25 ? '#8f88c9' : w >= 9 ? '#12d98a' : w >= 3 ? '#35a8ff' : w >= 1 ? '#c36bff' : '#ffc83d';
+const caseItem = i => `<li style="--q:${rc(i.w)}">${pic(i)}${what(i)}</li>`, mix = c => Array.from({ length: 8 }, (_, i) => c.items[i % c.items.length]);
+let spinning = false;
+const caseDlg = id => { const c = S.CASES.find(c => c.id === id); open(`${dh(c.name)}<div class="tape"><ul id="tape">${mix(c).map(caseItem).join('')}</ul></div><p id="cmsg" style="text-align:center;font-weight:700;min-height:1.5em" role="status"></p><button class="btn au wide" data-act="opencase" data-v="${id}">Open for ${int(c.cost)} points</button><ul class="list items">${c.items.map(i => `<li><span>${pic(i)}</span><span>${what(i)}</span><b class="r num" style="color:${rc(i.w)}">${i.w}%</b></li>`).join('')}</ul>`, 1); };
+const openCase = async (id, btn) => {
+  if (spinning || !need()) return; const c = S.CASES.find(c => c.id === id); let k; try { k = await S.openCase(id); } catch (e) { return toast(e.message); }
+  spinning = true; btn.disabled = true; $('#cmsg').textContent = ''; const N = 46, list = Array.from({ length: 52 }, (_, i) => i === N ? c.items[k] : Fair.pick(Math.random(), c.items)), t = $('#tape');
+  t.style.transition = 'none'; t.style.transform = 'none'; t.innerHTML = list.map(caseItem).join(''); t.offsetWidth;
+  const x = N * 134 + 67 - t.parentElement.clientWidth / 2 + (Math.random() - .5) * 90; t.style.transition = 'transform 5.2s cubic-bezier(.1,.75,.1,1)'; t.style.transform = `translateX(${-x}px)`;
+  let last = 0; const t0 = performance.now(), tk = n => { if (!spinning) return; const p = Math.min(1, (n - t0) / 5200), s = Math.floor((1 - (1 - p) ** 4) * N); if (s !== last) { last = s; FX.tick(); } requestAnimationFrame(tk); }; if (!FX.calm) requestAnimationFrame(tk);
+  await wait(5350); spinning = false; if (!t.isConnected) return; btn.disabled = false; btn.textContent = 'Open another'; const it = c.items[k]; $('#cmsg').textContent = `You got ${what(it)}${it.prize ? '. It’s in your vault.' : '.'}`; FX.win(it.prize); if (it.prize) FX.burst(110, t.parentElement);
+};
+const wheelArt = () => { const n = C.wheel.length, a = 360 / n, col = ['#ff3d6e', '#5a22e8', '#12a878', '#ff8a2b', '#2f8bff', '#b02bd0'], R = d => d * Math.PI / 180, p = (r, d) => `${100 + r * Math.sin(R(d))} ${100 - r * Math.cos(R(d))}`;
+  return `<div class="wheelbox bulbs"><svg class="ptr" viewBox="0 0 38 40"><path d="M2 2h34L19 38z" fill="#fff"/><path d="M19 2h17L19 38z" fill="#c9c4ec"/></svg><svg class="wh" id="wh" viewBox="0 0 200 200" role="img" aria-label="Prize wheel">${C.wheel.map((r, i) => `<path d="M100 100L${p(100, i * a - a / 2)}A100 100 0 0 1 ${p(100, i * a + a / 2)}z" fill="${col[i % 6]}"/><g transform="rotate(${i * a} 100 100)"><text x="100" y="22" text-anchor="middle" font-size="12.500" font-weight="700" fill="#fff">${r.points ? int(r.points) : r.usd ? '$' + r.usd : 'Pack'}</text><g transform="translate(88 29) scale(.6)">${pic(r).replace(/<\/?svg[^>]*>/g, '')}</g></g>`).join('')}<circle cx="100" cy="100" r="22" fill="#ffc83d"/><circle cx="100" cy="100" r="14" fill="#8f1040"/></svg></div>`; };
+
+/* ---------- lobby motion ---------- */
+let timers = [], cabBusy = false;
+const lever = async (user) => {
+  if (cabBusy || !$('.reels')) return; cabBusy = true; const root = $('.cab'), ids = C.coins.map(c => c.id), win = !user || Math.random() < .35, w = ids[user ? Math.floor(Math.random() * 12) : 0], out = [0, 1, 2].map(() => win ? w : ids[Math.floor(Math.random() * 12)]);
+  if (user) { $('.lever').classList.add('pull'); setTimeout(() => $('.lever')?.classList.remove('pull'), 320); FX.tap(); }
+  $('#cabm').textContent = 'Spinning';
+  document.querySelectorAll('[data-reel]').forEach((r, i) => { const n = 14 + i * 5, first = r.lastElementChild.innerHTML; r.style.transition = 'none'; r.style.transform = 'none'; r.innerHTML = `<span>${first}</span>` + Array.from({ length: n - 1 }, (_, k) => `<span>${coin(ids[(k * 5 + i * 3) % 12])}</span>`).join('') + `<span>${coin(out[i])}</span>`; const h = r.parentElement.clientHeight; r.offsetWidth; r.style.transition = `transform ${1.3 + i * .5}s cubic-bezier(.2,.7,.2,1.06)`; r.style.transform = `translateY(${-n * h}px)`; if (user) setTimeout(FX.tick, 1300 + i * 500); });
+  await wait(2450); cabBusy = false; if (!root.isConnected) return; const all = out.every(o => o === out[0]);
+  document.querySelectorAll('[data-reel]').forEach(r => { const l = r.lastElementChild; r.style.transition = 'none'; r.style.transform = 'none'; r.replaceChildren(l); });
+  $('#cabm').textContent = all ? `Triple ${S.coin(out[0]).name}!` : 'So close. Pull again'; if (all && user) { FX.win(1); FX.burst(120, $('.cabin')); }
+};
+const slideTo = i => { const s = $('#slides'); s?.scrollTo({ left: ((i + 3) % 3) * s.clientWidth, behavior: FX.calm ? 'auto' : 'smooth' }); };
+const cur = () => { const s = $('#slides'); return Math.round(s.scrollLeft / s.clientWidth); };
+const lobbyOn = () => {
+  const s = $('#slides'); let hold = 0; s.addEventListener('scroll', () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === cur())), { passive: true });
+  ['pointerdown', 'keydown', 'pointermove'].forEach(e => $('.hero').addEventListener(e, () => hold = Date.now()));
+  s.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); slideTo(cur() + (e.key === 'ArrowRight' ? 1 : -1)); } });
+  timers.push(setInterval(() => { if (!FX.calm && Date.now() - hold > 9000 && !modal.open && !document.hidden) slideTo(cur() + 1); }, 8000));
+  let j = 1284310.55; timers.push(setInterval(() => { if (!FX.calm) { j += Math.random() * .9; $('#jack').textContent = usd(j); } }, 120));
+  if (!FX.calm) timers.push(setTimeout(() => lever(0), 700));
+};
+
+/* ---------- shell ---------- */
+const route = () => { const h = location.hash.slice(1) || 'lobby'; return h.startsWith('play-') ? ['play', h.slice(5)] : [Object.hasOwn(PAGES, h) ? h : 'lobby']; };
+const shell = () => {
+  const u = S.user, [p, id] = route(), at = p === 'play' ? game(id)?.group : p, link = (n, k = 0) => `<a href="#${n[0]}" class="${at === n[0] ? 'on' : ''}" ${at === n[0] ? 'aria-current="page"' : ''}>${icon(n[2])}<span>${n[1]}</span></a>`;
+  $('#side').innerHTML = `<a class="logo" href="#lobby">${mark}<span>${esc(C.name)}</span></a>` + NAV.map(n => n ? link(n) : '<hr>').join('');
+  $('#top').innerHTML = `<a class="logo" href="#lobby" aria-label="${esc(C.name)}, lobby">${mark}<span>${esc(C.name)}</span></a><span class="push"></span>${u ? `<button class="bal num" data-act="coins" aria-label="Change coin">${coin(u.coin)}<span>${usd(S.usd())}</span>${icon('down')}</button><button class="btn go" data-act="wallet" data-v="deposit">Deposit</button><a class="ib hide" href="#account" aria-label="Account">${icon('user')}</a>` : `<button class="btn" data-act="auth" data-v="login">Log in</button><button class="btn go" data-act="auth" data-v="signup">Sign up</button>`}<button class="ib" data-act="mute" aria-label="${FX.mute ? 'Turn sound on' : 'Turn sound off'}">${icon(FX.mute ? 'mute' : 'sound')}</button>`;
+  $('#tabs').innerHTML = `<button data-act="menu">${icon('dice')}Menu</button>${link(['packs', 'Packs', 'pack'])}<button class="mid" data-act="wallet" data-v="deposit">${icon('wallet')}Wallet</button>${link(['bonuses', 'Bonuses', 'gift'])}${link(['account', 'Account', 'user'])}`;
+};
+$('#foot').innerHTML = `<div class="coins">${C.coins.map(c => `<span title="${c.name}">${coin(c.id)}</span>`).join('')}</div><div class="links">${NAV.filter(Boolean).slice(4).map(n => `<a href="#${n[0]}">${n[1]}</a>`).join('')}</div><div class="row" style="flex-wrap:nowrap"><span class="age">${C.minAge}+</span><p class="soft small">This is a demo with play money. It takes no real deposits and pays no real prizes. If gambling stops being fun, take a break from your account page or call 1-800-GAMBLER in the US.</p></div>`;
+$('#floaters').innerHTML = Array.from({ length: 9 }, (_, i) => `<span style="left:${(i * 37 + 6) % 96}%;animation-duration:${26 + i * 5 % 21}s;animation-delay:${-i * 7}s">${COIN_SVG[C.coins[i].id].replace('<svg ', `<svg style="width:${34 + i * 13 % 40}px" `)}</span>`).join('');
+const render = (top) => { timers.forEach(clearInterval); timers = []; cabBusy = false; Games.have = () => { }; const [p, id] = route(); shell(); $('#app').innerHTML = PAGES[p](id); if (p === 'lobby' || (p === 'play' && !game(id))) lobbyOn(); if (p === 'play' && game(id)?.play) Games.mount(id); if (top) scrollTo(0, 0); };
+addEventListener('hashchange', () => { close(); render(1); });
+S.onChange(() => { const b = $('.bal span:not(.coin)'); if (S.user && b) b.textContent = usd(S.usd()); document.querySelectorAll('[data-pts]').forEach(e => e.textContent = S.user ? int(S.user.points) : 0); Games.have(); });
+
+/* ---------- clicks ---------- */
+const attempt = async (f, ok, again = 1) => { if (!need()) return; try { const r = await f(); if (ok) toast(ok(r)); FX.win(); if (again) render(); return r; } catch (e) { toast(e.message); } };
+const ACT = {
+  close, auth: v => auth(v), wallet: v => wallet(v), wtab: v => wallet(v), wcoin: v => { W.coin = v; W.net = 0; wallet(); }, amt: v => { $('#w-usd').value = v; eq(); },
+  example: async () => { await S.useExample(); close(); render(); toast('You’re in the example account.'); },
+  coinpay: v => { W.coin = v; wallet('deposit'); },
+  coins: () => open(`${dh('Bet with')}<ul class="list">${C.coins.map(c => `<li><button class="row" style="width:100%;min-height:44px" data-act="setcoin" data-v="${c.id}">${coin(c.id)}${c.name}<b class="push num ${c.id === S.user.coin ? 'good' : ''}">${usd((S.user.bal[c.id] || 0) * c.rate)}</b></button></li>`).join('')}</ul>`),
+  setcoin: v => { S.setCoin(v); close(); shell(); },
+  menu: () => open(`${dh('Menu')}<div class="pick" style="grid-template-columns:repeat(3,minmax(0,1fr))">${NAV.filter(Boolean).map(n => `<button data-act="go" data-v="${n[0]}">${icon(n[2])}${n[1]}</button>`).join('')}</div>`),
+  go: v => { close(); if (location.hash === '#' + v) render(1); else location.hash = v; },
+  mute: () => { FX.setMute(!FX.mute); shell(); FX.tap(); }, logout: () => { S.logOut(); render(1); toast('Logged out.'); },
+  lane: (v, b) => { const l = b.closest('section').querySelector('.lane'); l.scrollBy({ left: v * l.clientWidth * .8, behavior: FX.calm ? 'auto' : 'smooth' }); },
+  slide: v => slideTo(cur() + +v), lever: () => lever(1),
+  cat: v => { cat = v; document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === v)); $('#lanes').innerHTML = lanes(); }, clear: () => { q = ''; cat = 'all'; render(); },
+  rip, flip: (v, b) => flip(b), flipall: async () => { for (const b of document.querySelectorAll('#rip .flip')) { flip(b); await wait(260); } }, again: () => { $('#rip').innerHTML = packStage(); },
+  swapall: () => { const t = $('#rip').dataset.ids.split(',').reduce((s, i) => s + S.swap(i), 0); toast(`Swapped for ${int(t)} points.`); ACT.again(); },
+  case: v => caseDlg(v), opencase: (v, b) => openCase(v, b),
+  redeem: v => attempt(() => S.redeem(v), () => `${prize(v).name} is in your vault.`).then(() => S.user && S.user.vault[0]?.ref === v && FX.burst(80)),
+  swap: v => attempt(() => S.swap(v), r => `Swapped for ${int(r)} points.`), ship: v => attempt(() => S.ship(v), () => 'Shipping requested. Nothing really ships from the demo.'),
+  chest: (v, b) => attempt(() => S.claimStreak(), r => `You got ${what(r)}.`).then(r => r && FX.burst(80)),
+  spin: async (v, b) => { if (!need()) return; let i; try { i = await S.spinWheel(); } catch (e) { return toast(e.message); } b.disabled = true; const w = $('#wh'); w.style.transform = `rotate(${360 * 6 - i * 360 / C.wheel.length + (Math.random() - .5) * 18}deg)`; await wait(5150); toast(`The wheel gave you ${what(C.wheel[i])}.`); FX.win(1); FX.burst(100, w.isConnected ? w : null); if (b.isConnected) b.textContent = 'Spun today'; },
+  cash: () => attempt(() => S.claimCashback(), r => `${usd(r)} cashback added.`), level: v => attempt(() => S.claimLevel(+v), r => `${usd(r.usd)} level reward added.`).then(r => r && FX.burst(90)),
+  copy: async () => { try { await navigator.clipboard.writeText(`https://yoursite.com/?ref=${S.user?.name || 'yourname'}`); toast('Link copied.'); } catch { toast('Copying is blocked here. Select the link instead.'); } },
+  break: v => attempt(() => S.takeBreak(+v), () => 'Break started. Betting is off until it ends.'), demo: v => attempt(() => S.demo(v), () => v === 'points' ? '50,000 points added.' : 'Timers reset.'), rotate: () => attempt(() => S.rotate(), () => 'Old seed revealed. New seeds are in use.'),
+  wipe: () => open(`${dh('Delete this account?')}<p class="soft">Its balance, vault and history will be gone from this browser.</p><button class="btn wide" data-act="close">Keep account</button><button class="btn wide" style="background:#c21a45" data-act="wipeyes">Delete account</button>`), wipeyes: () => { S.deleteAccount(); close(); render(1); toast('Account deleted.'); },
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.v, b); });
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; $('#lanes').innerHTML = lanes(); } if (e.target.id === 'w-usd') eq(); });
+document.addEventListener('change', e => { if (e.target.id === 'w-net') { W.net = +e.target.value; const s = $('.addr .qr svg'); if (s) s.outerHTML = qr(W.coin + W.net); } if (e.target.id === 'calm') FX.setCalm(e.target.checked); if (e.target.id === 'snd') { FX.setMute(!e.target.checked); shell(); } });
+const FORM = {
+  signup: async d => { await S.signUp({ ...d, adult: !!d.adult }); close(); render(); toast(`Welcome, ${d.name.trim()}. You have a free pack and ${int(C.startPoints)} points.`); FX.win(); FX.burst(90); },
+  login: async d => { const u = await S.logIn(d); close(); render(); toast(`Welcome back, ${u.name}.`); },
+  reset: async d => { await S.resetPassword(d); auth('login'); toast('Password saved. Log in with it now.'); },
+  deposit: async (d, f) => {
+    const usdv = +d.usd, c = S.coin(W.coin); if (!(usdv >= 5)) throw new Error('The smallest deposit is $5.');
+    const b = f.querySelector('.btn.go'); b.disabled = true; $('.err', f).innerHTML = '<span class="steps"><i></i><i></i><i></i></span>';
+    try { for (let i = 0; i < 3; i++) { b.textContent = `Confirming ${i + 1} of 3`; f.querySelectorAll('.steps i')[i].classList.add('on'); FX.tick(); await wait(650); }
+      const r = await S.deposit({ coin: c.id, net: c.nets[W.net], usd: usdv }); close(); render(); toast(`${usd(usdv)} in ${c.name} added.${r.bonus ? ` ${usd(r.bonus)} match started.` : ''}`); FX.win(1); FX.burst(110);
+    } finally { b.disabled = false; b.textContent = 'Send example deposit'; }
+  },
+  withdraw: async d => { await S.withdraw({ coin: W.coin, net: S.coin(W.coin).nets[W.net], usd: +d.usd, address: d.address }); wallet('history'); shell(); toast('Withdrawal requested. In the demo it stays pending.'); },
+  promo: async d => { if (!need()) return; const r = await S.promo(d.code); render(); toast(`Code applied: ${what(r)}.`); FX.win(); FX.burst(60); },
+  limit: async d => { S.setLimit(+d.limit); render(); toast(S.user.limit ? `Limit set to $${S.user.limit} a day.` : 'Limit removed.'); },
+  client: async d => { S.setClient(d.client); render(); toast('Seed saved.'); },
+  verify: async d => { if (!d.server.trim() || !d.client.trim()) throw new Error('Reveal a seed first, then paste it here.'); const f = await Fair.floats(d.server.trim(), d.client.trim(), Math.max(0, Math.floor(+d.nonce)), 24), slot = Fair.plinko(f).reduce((a, b) => a + b, 0); $('#vout').innerHTML = `<p class="soft small">What bet ${Math.floor(+d.nonce)} gives in each game</p><ul class="list">${[['Crash', Fair.crash(f[0]).toFixed(2) + '×'], ['Dice', Fair.dice(f[0]).toFixed(2)], ['Plinko', Fair.plinkoMults[slot] + '×'], ['Mines, first 3 tiles', Fair.mines(f, 3).map(n => n + 1).join(', ')]].map(r => `<li><span>${r[0]}</span><b class="r num">${r[1]}</b></li>`).join('')}</ul>`; },
+};
+document.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, k = f.dataset.form; if (!k) return; const er = $('.err', f); if (er) er.textContent = ''; const b = f.querySelector('.btn'); try { await FORM[k](Object.fromEntries(new FormData(f)), f); } catch (x) { if (er) er.textContent = x.message; else toast(x.message); } });
+window.App = { auth, toast, render };
+render();
+}
