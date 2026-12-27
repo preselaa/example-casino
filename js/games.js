@@ -13,11 +13,15 @@ const Guest = {
     const f = this.f(24), r = { id: 'guest', pay: 0, unlocked: 0 };
     if (g === 'dice') { const roll = Fair.dice(f[0]); return { ...r, roll, mult: roll >= o.over ? Fair.diceMult(o.over) : 0 }; }
     if (g === 'plinko') { const path = Fair.plinko(f, o.rows), slot = path.reduce((a, b) => a + b, 0); return { ...r, path, slot, mult: Fair.board(o.rows, o.risk)[slot] }; }
+    if (g === 'blackjack') { const s = this.o.bj = BJ.start(this.f(44)); return { ...r, ...this.bj() }; }
+    if (g === 'towers') { this.o.towers = { bad: Fair.tower(this.f(30), Fair.TOWER[o.level]), c: Fair.TOWER[o.level], n: 0 }; return r; }
     this.o[g] = g === 'mines' ? { mines: Fair.mines(f, o.count), n: 0 } : g === 'chicken' ? { cars: Fair.cars(f, Fair.DANGER[o.level]), n: 0 } : { point: Fair.crash(f[0]), auto: o.auto, t: Date.now() }; return r;
   },
   async minesOpen(c) { const m = this.o.mines, k = m.mines.length; if (m.mines.includes(c)) return { done: true, mine: true, mines: m.mines, mult: 0, pay: 0 }; m.n++; const mult = Fair.minesMult(k, m.n); return m.n === 25 - k ? { done: true, mines: m.mines, mult, pay: 0 } : { done: false, mult, next: Fair.minesMult(k, m.n + 1) }; },
   async minesCash() { const m = this.o.mines; return { done: true, mines: m.mines, mult: Fair.minesMult(m.mines.length, m.n), pay: 0 }; },
   async chickenGo() { const c = this.o.chicken, d = c.cars.length, lane = c.n; if (c.cars.includes(lane)) return { done: true, hit: true, lane, mult: 0, pay: 0 }; c.n++; return { done: c.n === 20 - d, hit: false, lane, mult: Fair.chickenMult(d, c.n), pay: 0 }; },
+  bj() { const s = this.o.bj; return { ...BJ.view(s), pay: 0, mult: s.ph === 'done' ? s.w / BJ.staked(s) : 0 }; }, async bjAct(m) { BJ.cost(this.o.bj, m); BJ.act(this.o.bj, m); return this.bj(); },
+  async towersPick(col) { const t = this.o.towers; if (t.bad.includes(t.n * 4 + col)) return { done: true, hit: true, bad: t.bad, mult: 0, pay: 0 }; t.n++; return { done: t.n === 9, hit: false, bad: t.bad, mult: Fair.towerMult(t.c, t.n), pay: 0 }; }, async towersCash() { const t = this.o.towers; return { done: true, bad: t.bad, mult: Fair.towerMult(t.c, t.n), pay: 0 }; },
   async chickenCash() { const c = this.o.chicken; return { done: true, mult: Fair.chickenMult(c.cars.length, c.n), pay: 0 }; },
   at() { return Math.exp((Date.now() - this.o.crash.t) / 1000 * .16); },
   async crashPoll() { const c = this.o.crash, m = this.at(); return c.auto && c.auto <= c.point && m >= c.auto ? { done: true, point: c.point, out: c.auto, pay: 0 } : m >= c.point ? { done: true, point: c.point, out: null, pay: 0 } : { done: false, elapsed: (Date.now() - c.t) / 1000 }; },
@@ -31,8 +35,9 @@ const cheer = (m, paid, quiet) => {
   const st = $('.stage'); if (!st) return; st.classList.remove('won', 'lost'); st.offsetWidth;
   if (m <= 1) { if (!quiet) $('.pop', st)?.remove(); st.classList.add('lost'); if (!quiet) FX.lose(); return; }
   const big = m >= 10, huge = m >= 50; st.classList.add('won'); if (quiet && m < 3) { FX.gem(Math.min(12, m * 3)); return; }
+  if (!(paid > 0)) { $('.pop', st)?.remove(); const p = document.createElement('div'); p.className = 'pop free'; p.innerHTML = `<b>${m.toFixed(2)}×</b><span>Free bet, nothing won</span>`; st.append(p); setTimeout(() => p.remove(), 1700); FX.gem(4); return; } // no coins, no balance bump
   $('.pop', st)?.remove(); const p = document.createElement('div'); p.className = 'pop' + (big ? ' big' : ''); p.innerHTML = `${big ? `<em>${huge ? 'Huge win' : 'Big win'}</em>` : ''}<b>${m.toFixed(2)}×</b><span></span>`; st.append(p); setTimeout(() => p.remove(), big ? 3000 : 1700);
-  const s = $('span', p); if (!(paid > 0)) s.textContent = 'Free bet'; else { const t0 = performance.now(), go = t => { const k = FX.calm ? 1 : Math.min(1, (t - t0) / (big ? 1300 : 500)); s.textContent = usd(paid * (1 - (1 - k) ** 3)); if (k < 1 && p.isConnected) requestAnimationFrame(go); }; requestAnimationFrame(go); const b = $('.bal'); b?.classList.remove('up'); b?.offsetWidth; b?.classList.add('up'); }
+  const s = $('span', p); { const t0 = performance.now(), go = t => { const k = FX.calm ? 1 : Math.min(1, (t - t0) / (big ? 1300 : 500)); s.textContent = usd(paid * (1 - (1 - k) ** 3)); if (k < 1 && p.isConnected) requestAnimationFrame(go); }; requestAnimationFrame(go); const b = $('.bal'); b?.classList.remove('up'); b?.offsetWidth; b?.classList.add('up'); }
   FX.win(m >= 5); FX.spark(p, '#19f5a0', 34, 9); { const q = st.getBoundingClientRect(), n = Math.min(75, 14 + m * 3); FX.burst(n, { x: q.left + q.width * .12, y: q.bottom - 30, w: 40 }); FX.burst(n, { x: q.right - q.width * .12, y: q.bottom - 30, w: 40 }); } if (big) { FX.fireworks(huge ? 12 : 6, '#ffd34d'); FX.shake(st, huge); }
 };
 const finish = (r, quiet) => { eng().landed(r); cheer(+r.mult, +r.pay, quiet); };
@@ -43,7 +48,7 @@ const MINE = '<svg viewBox="-26 -26 52 52"><path d="M0-25v50M-25 0h50M-18-18l36 
 const seg = (id, items, on) => `<div class="seg" id="${id}" role="radiogroup">${items.map(([v, t]) => `<button type="button" role="radio" aria-checked="${v === on}" data-s="${v}" class="${v === on ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 const segOn = (id, f) => $('#' + id).addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; [...b.parentElement.children].forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); FX.tap(); f(b.dataset.s); });
 const lock = (sel, v) => document.querySelectorAll(sel).forEach(e => e.disabled = v);
-const RISK = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['expert', 'Expert']], keep = { rows: 16, risk: 'medium', level: 'easy', count: 3 };
+const RISK = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['expert', 'Expert']], keep = { rows: 16, risk: 'medium', level: 'easy', count: 3, tower: 'easy' };
 
 const LW = () => innerWidth < 700 ? 86 : 116;
 const games = {
@@ -61,9 +66,9 @@ const games = {
         w.innerHTML = `<div class="walk"><div class="lightpole"><i></i><i></i></div><div class="bush"></div><div class="zebra"></div></div>${Array.from({ length: lanes }, (_, i) => `<button type="button" class="ln" data-l="${i}" aria-label="Lane ${i + 1}, pays ${Fair.chickenMult(d(), i + 1)} times"><span class="hole"></span><span class="gate"></span><b>${Fair.chickenMult(d(), i + 1).toLocaleString('en-US', { minimumFractionDigits: 2 })}×</b></button>`).join('')}<div class="walk end"><div class="flag">Finish</div></div><div class="hen" id="hen"><span>${art('games/hen', HEN)}</span></div>`;
         put(-1); net(0);
       };
-      const put = i => { const h = $('#hen'); h.style.left = i < 0 ? 'calc(var(--walk) / 2)' : X(i); const view = st.clientWidth, walk = w.firstElementChild.offsetWidth, x = i < 0 ? 0 : walk + i * LW() + LW() / 2; w.style.transform = `translateX(${-Math.max(0, Math.min(x - view * .36, w.scrollWidth - view))}px)`; [...w.querySelectorAll('.ln')].forEach((l, k) => { l.classList.toggle('done', k < i); l.classList.toggle('here', k === i); l.classList.toggle('next', !!r && k === i + 1); }); };
+      const put = i => { const h = $('#hen'); h.style.left = i < 0 ? 'calc(var(--walk) / 2)' : X(i); const view = st.clientWidth, walk = w.firstElementChild.offsetWidth, x = i < 0 ? 0 : walk + i * LW() + LW() / 2; w.style.transform = `translateX(${-Math.max(0, Math.min(x - view * .36, w.scrollWidth - view))}px)`; [...w.querySelectorAll('.ln')].forEach((l, k) => { l.classList.toggle('done', k < i); if (k <= i && r && i === r.n - 1) l.classList.add('safe'); l.classList.toggle('here', k === i); l.classList.toggle('next', !!r && k === i + 1); }); };
       const net = m => { const s = r?.s || 0; $('#netl').textContent = `Total profit (${(m || 1).toFixed(2)}×)`; $('#net').textContent = usd(m ? s * m - s : 0); };
-      const drive = (i, hit) => { const l = w.querySelector(`[data-l="${i}"]`); if (!l) return; const c = document.createElement('i'); c.className = 'car' + (hit ? ' hit' : ''); c.innerHTML = CARS[keep.level === 'expert' && R() < .6 ? 3 : R() * 3 | 0]; const dur = hit ? 420 : 900 + R() * 900; l.append(c); c.animate([{ transform: 'translate(-50%,-150px)' }, { transform: `translate(-50%,${st.clientHeight + 160}px)` }], { duration: dur, easing: 'linear' }).onfinish = () => c.remove(); };
+      const drive = (i, hit) => { const l = w.querySelector(`[data-l="${i}"]`); if (!l) return; const c = document.createElement('i'); c.className = 'car' + (hit ? ' hit' : ''); c.innerHTML = CARS[keep.level === 'expert' && R() < .6 ? 3 : R() * 3 | 0]; const H = st.clientHeight, dur = hit ? 1250 : 1100 + R() * 1000; l.append(c); c.animate([{ transform: 'translate(-50%,-150px)' }, { transform: `translate(-50%,${st.clientHeight + 160}px)` }], { duration: dur, easing: 'linear' }).onfinish = () => c.remove(); return ((H / 2 - 6 - c.offsetHeight + 150) / (H + 310)) * dur; }; // when the bumper reaches the chicken
       const traffic = () => { clearTimeout(timer); if (!alive()) return; if (!FX.calm && !document.hidden) { const at = r ? r.n : -1, i = at + 1 + (R() * 7 | 0); if (i < lanes && !(busy && i === at + 1)) drive(i); } timer = setTimeout(traffic, 260 + R() * 420); };
       const jump = async i => { const h = $('#hen'); h.classList.remove('hop'); h.offsetWidth; h.classList.add('hop'); FX.hop(); put(i); await wait(330); };
       const start = (s, n = 0, m = 0) => { r = { s, n }; $('#hen').className = 'hen'; lock('#lv button,#stake,.amt button', true); hop.disabled = false; put(n - 1); net(m); btn.disabled = !n; btn.textContent = n ? `Cash out ${worth(s, m)}` : 'Cross a lane first'; };
@@ -72,8 +77,8 @@ const games = {
         if (!r || busy) return; busy = true; hop.disabled = btn.disabled = true; const i = r.n;
         try {
           const x = await eng().chickenGo(); if (!alive()) return;
-          if (x.hit) { drive(i, true); FX.horn(); await jump(i); if (!alive()) return; const h = $('#hen'); h.classList.add('flat'); const dl = w.querySelector(`[data-l="${i}"]`); dl.classList.remove('here'); dl.classList.add('dead'); FX.crash(); FX.shake(st, true); FX.burst(34, h, 'feather'); FX.spark(h, '#ff4d6d', 30, 9); cheer(0); addHist(`${i} lanes`, false); net(0); stop(); return; }
-          await jump(i); if (!alive()) return; r.n++; const l = w.querySelector(`[data-l="${i}"]`); l.classList.add('safe'); FX.gem(i + 1); FX.spark($('.hole', l), '#ffd34d', 18, 6); net(+x.mult);
+          if (x.hit) { await jump(i); if (!alive()) return; const h = $('#hen'); await wait(260); if (!alive()) return; h.classList.add('scared'); FX.horn(); const t = drive(i, true); w.querySelector(`[data-l="${i}"]`).classList.add('danger'); await wait(t); if (!alive()) return; h.classList.remove('scared'); h.classList.add('flat'); const dl = w.querySelector(`[data-l="${i}"]`); dl.classList.remove('here', 'danger'); dl.classList.add('dead'); FX.crash(); FX.shake(st, true); FX.burst(34, h, 'feather'); FX.spark(h, '#ff4d6d', 30, 9); cheer(0); addHist(`${i} lanes`, false); net(0); stop(); return; }
+          await jump(i); await wait(170); if (!alive()) return; r.n++; const l = w.querySelector(`[data-l="${i}"]`); l.classList.add('safe'); FX.gem(i + 1); FX.spark($('.hole', l), '#ffd34d', 18, 6); net(+x.mult);
           if (x.done) { const s = r.s; stop(); addHist((+x.mult).toFixed(2) + '×', true); cheer(+x.mult, s > 0 ? +x.pay : 0); }
           else { btn.textContent = `Cash out ${worth(r.s, +x.mult)}`; btn.disabled = hop.disabled = false; }
         } catch (e) { App.toast(e.message); if (r) hop.disabled = false; } finally { busy = false; }
@@ -87,6 +92,66 @@ const games = {
         try { if (r) { const x = await eng().chickenCash(), s = r.s; if (!alive()) return; stop(); addHist((+x.mult).toFixed(2) + '×', true); cheer(+x.mult, s > 0 ? +x.pay : 0); } else { const s = stake(), b = await bet('chicken', { level: keep.level }); if (b && alive()) { build(); start(s); } else btn.disabled = false; } }
         catch (e) { App.toast(e.message); btn.disabled = false; if (r) hop.disabled = false; } finally { busy = false; }
       };
+    },
+  },
+  /* ===== towers ===== */
+  towers: {
+    ctl: () => `<div class="f">Difficulty${seg('tl', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert'], ['master', 'Master']], keep.tower)}</div><p class="soft small" id="tli"></p>`,
+    more: '<button id="tr" class="btn wide" type="button" disabled>Pick a random tile</button><div class="net"><span id="netl">Total profit (1.00×)</span><b class="num" id="net">$0.00</b></div>',
+    stage: '<div class="moon"></div><div class="hist"></div><div class="tower" id="tw"></div>', main: 'Play',
+    go(st, btn, alive) {
+      const w = $('#tw'), rnd = $('#tr'), C = () => Fair.TOWER[keep.tower], HOT = '<svg viewBox="0 0 40 40"><path d="M20 3c3 8 12 11 12 21a12 12 0 0 1-24 0c0-5 3-8 5-11 1 3 2 4 4 4 1-5 0-9 3-14z" fill="#ff6a2b"/><path d="M20 18c2 4 6 6 6 11a6 6 0 0 1-12 0c0-5 5-6 6-11z" fill="#ffe08a"/></svg>', CROWN = '<svg viewBox="0 0 40 40"><path d="M5 30 3 12l9 7 8-13 8 13 9-7-2 18z" fill="#ffd34d"/><path d="M20 6l8 13 9-7-2 18H20z" fill="#e59a14"/><path d="M5 32h30v4H5z" fill="#fff0b0"/><circle cx="20" cy="24" r="3" fill="#ff3d8b"/></svg>'; let r = null, busy = false;
+      const net = m => { const s = r?.s || 0; $('#netl').textContent = `Total profit (${(m || 1).toFixed(2)}×)`; $('#net').textContent = usd(m ? s * m - s : 0); };
+      const info = () => { const [t, z] = C(); $('#tli').textContent = `${t - z} safe tile${t - z > 1 ? 's' : ''} out of ${t} on every floor. Reach the top for ${Fair.towerMult(C(), 9).toLocaleString('en-US')}×.`; };
+      const build = () => { const [t] = C(); w.innerHTML = `<div class="crest">${CROWN}</div>` + Array.from({ length: 9 }, (_, k) => { const f = 8 - k; return `<div class="fl" data-f="${f}"><b class="num">${Fair.towerMult(C(), f + 1).toLocaleString('en-US', { minimumFractionDigits: 2 })}×</b>${Array.from({ length: t }, (_, c) => `<button type="button" class="tt" data-c="${c}" disabled aria-label="Floor ${f + 1}, tile ${c + 1}"><span><i></i><i></i></span></button>`).join('')}</div>`; }).join(''); net(0); };
+      const floor = f => w.querySelector(`[data-f="${f}"]`), set = (f, c, bad, dim) => { const e = floor(f).querySelector(`[data-c="${c}"]`); e.querySelector('i:last-child').innerHTML = bad ? HOT : CROWN; e.classList.add('open', bad ? 'hot' : 'ok'); if (dim) e.classList.add('dim'); e.disabled = true; return e; };
+      const mark = () => w.querySelectorAll('.fl').forEach(e => { const on = !!r && +e.dataset.f === r.n; e.classList.toggle('now', on); e.classList.toggle('past', !!r && +e.dataset.f < r.n); e.querySelectorAll('.tt').forEach(b => { if (!b.classList.contains('open')) b.disabled = !on; }); });
+      const start = s => { r = { s, n: 0, m: 1 }; lock('#tl button,#stake,.amt button', true); rnd.disabled = false; btn.disabled = true; btn.textContent = 'Pick a tile'; mark(); };
+      const stop = bad => { const [t] = C(), n = r.n; r = null; for (let f = 0; f < 9; f++) for (let c = 0; c < t; c++) if (!floor(f).querySelector(`[data-c="${c}"]`).classList.contains('open')) set(f, c, bad.includes(f * 4 + c), true); mark(); lock('#tl button,#stake,.amt button', false); rnd.disabled = true; btn.disabled = false; btn.textContent = 'Play'; };
+      const pick = async c => {
+        if (!r || busy) return; busy = true; const f = r.n, el = floor(f).querySelector(`[data-c="${c}"]`); el.classList.add('wait'); FX.tap();
+        try { const [x] = await Promise.all([eng().towersPick(c), wait(130)]); if (!alive()) return; el.classList.remove('wait'); set(f, c, x.hit);
+          if (x.hit) { floor(f).classList.add('burn'); FX.crash(); FX.shake(st, true); FX.spark(el, '#ff7a2b', 80, 13); const n = r.n; await wait(420); if (!alive()) return; stop(x.bad); net(0); addHist(`Floor ${n + 1}`, false); cheer(0); return; }
+          r.n++; r.m = +x.mult; FX.gem(f * 2 + 1); FX.spark(el, '#ffd34d', 22 + f * 4, 6 + f * .6); net(r.m); if (f > 4) FX.shake(st);
+          if (x.done) { const s = r.s; await wait(300); if (!alive()) return; stop(x.bad); addHist(lab2(+x.mult), true); cheer(+x.mult, s > 0 ? +x.pay : 0); if (s > 0) FX.fireworks(12, '#ffd34d'); } else { btn.disabled = false; btn.textContent = `Cash out ${worth(r.s, r.m)}`; mark(); }
+        } catch (e) { el.classList.remove('wait'); App.toast(e.message); } finally { busy = false; }
+      };
+      const lab2 = m => m.toFixed(2) + '×', o = Store.user?.open?.towers; if (o) { keep.tower = Object.keys(Fair.TOWER).find(k => Fair.TOWER[k][0] * 10 + Fair.TOWER[k][1] === +o.cfg) || keep.tower; [...$('#tl').children].forEach(b => b.classList.toggle('on', b.dataset.s === keep.tower)); }
+      build(); info(); if (o) { start(+o.stake); o.opened.forEach(e => set(e >> 2, e & 3, false)); r.n = o.opened.length; r.m = +o.mult; mark(); if (r.n) { btn.disabled = false; btn.textContent = `Cash out ${worth(r.s, r.m)}`; net(r.m); } }
+      segOn('tl', v => { keep.tower = v; build(); info(); }); w.addEventListener('click', e => { const b = e.target.closest('.tt'); if (b && !b.disabled) pick(+b.dataset.c); }); rnd.onclick = () => pick(R() * C()[0] | 0);
+      return async () => { if (busy) return; busy = true; btn.disabled = true; try { if (r) { const x = await eng().towersCash(), s = r.s; if (!alive()) return; stop(x.bad); addHist(lab2(+x.mult), true); cheer(+x.mult, s > 0 ? +x.pay : 0); } else { const s = stake(), b = await bet('towers', { level: keep.tower }); if (b && alive()) { build(); start(s); } else btn.disabled = false; } } catch (e) { App.toast(e.message); btn.disabled = false; } finally { busy = false; } };
+    },
+  },
+  /* ===== blackjack ===== */
+  blackjack: {
+    ctl: () => '', main: 'Deal',
+    more: '<div class="acts"><button class="btn" id="b-hit" data-mv="hit" disabled>Hit</button><button class="btn" id="b-stand" data-mv="stand" disabled>Stand</button><button class="btn" id="b-split" data-mv="split" disabled>Split</button><button class="btn" id="b-double" data-mv="double" disabled>Double</button></div>',
+    stage: '<div class="felt"><div class="shoe"></div><div class="side0"><div class="hand" id="dl"></div></div><div class="rule"><b>Blackjack pays 3 to 2</b><span>Dealer stands on 17. Insurance pays 2 to 1.</span></div><div class="side1" id="pl"></div><div class="insq" id="insq" hidden><h3>Insurance?</h3><p>Costs half your bet. Pays 2 to 1 if the dealer has blackjack.</p><div class="row"><button class="btn au" data-mv="insure">Take it</button><button class="btn" data-mv="skip">No thanks</button></div></div></div><div class="hist"></div>',
+    go(st, btn, alive) {
+      const RK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], SU = ['♠', '♥', '♣', '♦']; let v = null, busy = false, base = 0;
+      const el = (c, hide) => { const d = document.createElement('div'); d.className = 'pc' + (hide ? ' dn' : ''); d.innerHTML = `<span><i class="pf ${c != null && (c / 13 | 0) % 2 ? 'red' : ''}">${c == null ? '' : `<b>${RK[c % 13]}</b><u>${SU[c / 13 | 0]}</u><em>${SU[c / 13 | 0]}</em>`}</i><i class="pb"></i></span>`; return d; };
+      const tot = (h, cards, note) => { let t = h.querySelector('.tt0'); if (!t) { t = document.createElement('div'); t.className = 'tt0 num'; h.append(t); } if (!cards.length) { t.hidden = true; return; } t.hidden = false; const n = BJ.total(cards); t.textContent = note || (BJ.soft(cards) && n < 21 ? `${n - 10}, ${n}` : n); };
+      const deal = async (h, c, hide) => { const d = el(c, hide); h.querySelector('.cs').append(d); FX.tap(); await wait(260); return d; };
+      const mk = i => { const h = document.createElement('div'); h.className = 'hand'; h.dataset.h = i; h.innerHTML = '<div class="cs"></div><div class="stk num"></div>'; $('#pl').append(h); return h; }, H = i => $(`#pl [data-h="${i}"]`), stk = (h, x) => h.querySelector('.stk').textContent = base > 0 ? usd(base * x) : 'Free';
+      const ctl = () => { const on = !!v && !v.done && v.ph === 'play' && !busy, h = v?.h[v.a]; $('#b-hit').disabled = $('#b-stand').disabled = !on; $('#b-double').disabled = !(on && h.c.length === 2); $('#b-split').disabled = !(on && BJ.pair(v)); btn.disabled = busy || (!!v && !v.done); $('#insq').hidden = !(v && v.ph === 'ins' && !busy); lock('#stake,.amt button', !!v && !v.done); document.querySelectorAll('#pl .hand').forEach(x => x.classList.toggle('act', on && +x.dataset.h === v.a)); };
+      // Draw whatever changed between the last view and the new one, one card at a time.
+      const show = async n => {
+        const o = v; if (o && o.h.length < n.h.length) { const c2 = H(0).querySelector('.cs').lastElementChild, h2 = mk(1); H(0).classList.add('sp'); h2.querySelector('.cs').append(c2); FX.hop(); tot(H(0), [n.h[0].c[0]]); tot(h2, [n.h[1].c[0]]); stk(h2, 1); await wait(380); }
+        for (let i = 0; i < n.h.length; i++) { const h = H(i); for (let k = h.querySelectorAll('.pc').length; k < n.h[i].c.length; k++) { await deal(h, n.h[i].c[k]); if (!alive()) return; tot(h, n.h[i].c.slice(0, k + 1)); } stk(h, n.h[i].x); if (BJ.total(n.h[i].c) > 21) { h.classList.add('bust'); tot(h, n.h[i].c, 'Bust ' + BJ.total(n.h[i].c)); FX.lose(); } }
+        if (n.done) { await wait(300); const D = $('#dl'), q = D.querySelector('.dn'); if (q) { q.querySelector('.pf').outerHTML = el(n.d[1]).querySelector('.pf').outerHTML; q.offsetWidth; q.classList.remove('dn'); FX.hop(); await wait(520); } if (!alive()) return; tot(D, n.d.slice(0, 2)); for (let k = 2; k < n.d.length; k++) { await wait(260); await deal(D, n.d[k]); if (!alive()) return; tot(D, n.d.slice(0, k + 1)); } }
+        v = n;
+      };
+      const over = r => {
+        const dt = BJ.total(r.d), nat = r.h.length === 1 && r.h[0].c.length === 2 && BJ.total(r.h[0].c) === 21, dn = dt === 21 && r.d.length === 2; if (nat) tot(H(0), r.h[0].c, 'Blackjack'); if (dn) tot($('#dl'), r.d, 'Blackjack'); else if (dt > 21) tot($('#dl'), r.d, 'Bust ' + dt);
+        let win = 0; r.h.forEach((h, i) => { const t = BJ.total(h.c), k = t > 21 ? 'lose' : nat && !dn ? 'win' : dn ? (nat ? 'push' : 'lose') : dt > 21 || t > dt ? 'win' : t === dt ? 'push' : 'lose'; H(i).classList.add(k); if (k === 'win') { win = 1; FX.spark(H(i), '#19f5a0', 26, 8); } });
+        const m = +r.mult; addHist(m > 1 ? (nat ? 'Blackjack' : 'Win') : m === 1 ? 'Push' : 'Lose', m > 1); eng().landed(r); if (m === 1) { FX.gem(3); App.toast('Push. Your bet comes back.'); } else cheer(m, base > 0 ? +r.pay : 0); if (nat && m > 1 && base > 0) FX.fireworks(6, '#ffd34d');
+      };
+      const table = () => { $('#dl').className = 'hand'; $('#dl').innerHTML = '<div class="cs"></div>'; $('#pl').innerHTML = ''; mk(0); };
+      const open = async n => { table(); stk(H(0), 1); const D = $('#dl'); await deal(H(0), n.h[0].c[0]); tot(H(0), [n.h[0].c[0]]); await deal(D, n.d[0]); if (!alive()) return; tot(D, [n.d[0]]); v = { ...n, h: [{ ...n.h[0], c: n.h[0].c.slice(0, 2) }], done: false }; await deal(H(0), n.h[0].c[1]); tot(H(0), n.h[0].c.slice(0, 2)); await deal(D, null, true); };
+      const move = async m => { if (busy || !v || v.done) return; busy = true; ctl(); try { const r = await eng().bjAct(m); if (!alive()) { eng().landed(r); return; } await show(r); if (!alive()) return eng().landed(r); if (r.done) over(r); } catch (e) { App.toast(e.message); } finally { busy = false; if (alive()) ctl(); } };
+      const o = Store.user?.open?.blackjack; table(); if (o?.view) { base = +o.stake; const s = o.view; base = base / s.h.reduce((a, h) => a + +h.x, 0); if (s.ins) base = +o.stake / 1.5; const D = $('#dl'); D.querySelector('.cs').append(el(s.d[0]), el(null, true)); tot(D, [s.d[0]]); s.h.forEach((h, i) => { const e = H(i) || mk(i); h.c.forEach(c => e.querySelector('.cs').append(el(c))); tot(e, h.c); stk(e, h.x); }); if (s.h.length > 1) H(0).classList.add('sp'); v = { ...s, done: false }; }
+      document.querySelectorAll('.play [data-mv]').forEach(b => b.onclick = () => move(b.dataset.mv)); ctl();
+      return async () => { if (busy || (v && !v.done)) return; busy = true; ctl(); btn.disabled = true; const s = stake(), r = await bet('blackjack'); if (r && !alive()) { eng().landed(r); return; } if (r) { base = s; await open(r); if (!alive()) { eng().landed(r); return; } if (r.done) { await show(r); if (!alive()) { eng().landed(r); return; } over(r); } else v = r; } busy = false; if (alive()) ctl(); };
     },
   },
   /* ===== crash ===== */
@@ -132,10 +197,12 @@ const games = {
   },
   /* ===== plinko ===== */
   plinko: {
-    auto: 330, main: 'Drop ball',
+    auto: 480, main: 'Drop ball',
     ctl: () => `<div class="f">Risk${seg('risk', RISK, keep.risk)}</div><label class="f" for="rows"><span class="row">Rows<b class="push num" id="rn">${keep.rows}</b></span><input id="rows" class="rng" type="range" min="8" max="16" value="${keep.rows}"></label><p class="soft small" id="pi"></p>`,
     stage: '<canvas></canvas><div class="hist"></div>',
     go(st, btn, alive) {
+      // The path comes from the server. Each hop is a real arc under constant gravity, with its own bounce off the peg.
+      const G = 33, arcs = path => { const n = path.length, out = []; let t = 0, pos = 0, x = (R() - .5) * .12, y = -1.9, v = 0; const add = (x1, y1, peg) => { const T = (v + Math.sqrt(v * v + 2 * G * (y1 - y))) / G; out.push({ t, T, x0: x, y0: y, x1, v, peg }); t += T; x = x1; y = y1; }; for (let k = 0; k <= n; k++) { if (k === n) { add(pos, n - .1); break; } const d = path[k] ? 1 : -1, o = d * (.05 + R() * .15); add(pos + o, k + Math.abs(o) * .5, Math.round(pos + (k + 2) / 2)); v = 1.5 + R() * 2.6; pos += d / 2; } return out; };
       const balls = [], lit = new Map(); let on = false, hit = -1, hitT = 0, sending = 0, M = [];
       const load = () => { M = Fair.board(keep.rows, keep.risk); $('#rn').textContent = keep.rows; const p = 2 / 2 ** keep.rows; $('#pi').textContent = `Pays ${Math.min(...M)}× to ${Math.max(...M).toLocaleString('en-US')}×. Top slot odds: 1 in ${Math.round(1 / p).toLocaleString('en-US')}.`; frame(); };
       const mix = i => { const k = Math.abs(i - keep.rows / 2) / (keep.rows / 2); return `hsl(${48 - k * 78} 100% ${58 - k * 4}%)`; }, lab = m => m >= 1000 ? m / 1000 + 'K' : String(m);
@@ -146,18 +213,17 @@ const games = {
         M.forEach((m, i) => { const k = i === hit ? Math.max(0, 1 - (now - hitT) / 420) : 0, x = x0 + (i - N / 2) * sp, y = y0 + (N - .35) * sy + 8 + Math.sin(k * 3.14) * 11, c = mix(i); if (k) { g.shadowColor = c; g.shadowBlur = 30 * k; } g.fillStyle = c; g.beginPath(); g.roundRect(x - sp * .46, y, sp * .92, bh, 6); g.fill(); g.shadowBlur = 0; g.fillStyle = '#0005'; g.beginPath(); g.roundRect(x - sp * .46, y + bh - 4, sp * .92, 4, [0, 0, 6, 6]); g.fill(); g.fillStyle = '#23103f'; const t = lab(m); g.font = `800 ${Math.min(14, sp * .92 / Math.max(2.1, t.length * .64))}px Onest,sans-serif`; g.fillText(t, x, y + bh / 2 - 1); });
         g.textBaseline = 'alphabetic';
         for (const b of [...balls]) {
-          const p = (now - b.t) / (FX.calm ? 18 : 130), k = Math.floor(p), f = p - k, pos = n => b.path.slice(0, n).reduce((a, d) => a + (d ? .5 : -.5), 0);
-          if (k !== b.k) { b.k = k; if (k < N && k >= 0) { lit.set(k * 40 + Math.round(pos(k) + (k + 2) / 2), now); if (balls.length < 6) FX.tick(k * .5); } }
-          if (k >= N) { balls.splice(balls.indexOf(b), 1); hit = b.r.slot; hitT = now; const m = M[b.r.slot], q = st.getBoundingClientRect(); FX.spark({ x: q.left + x0 + (b.r.slot - N / 2) * sp, y: q.top + y0 + N * sy }, mix(b.r.slot), m >= 3 ? 40 : 12, m >= 3 ? 9 : 4); finish(b.r, true); addHist(m + '×', m >= 1); continue; }
-          const xx = q => x0 + (pos(Math.floor(q)) + (pos(Math.floor(q) + 1) - pos(Math.floor(q))) * (q % 1)) * sp, yy = q => { const f = q % 1; return y0 + (Math.floor(q) - .32 + f * f * 1.3 - f * .3) * sy - Math.sin(f * Math.PI) * sy * .2; };
-          for (let i = 6; i--;) { const q = Math.max(0, p - i * .11); g.globalAlpha = (1 - i / 6) * .28; g.fillStyle = b.c; g.beginPath(); g.arc(xx(q), yy(q), br * (1 - i * .1), 0, 7); g.fill(); } g.globalAlpha = 1;
-          const x = xx(p), y = yy(p); g.shadowColor = b.c; g.shadowBlur = 18; g.fillStyle = b.c; g.beginPath(); g.arc(x, y, br, 0, 7); g.fill(); g.shadowBlur = 0; g.fillStyle = '#fffc'; g.beginPath(); g.arc(x - br * .32, y - br * .35, br * .3, 0, 7); g.fill();
+          const t = (now - b.t) / 1000 * (FX.calm ? 6 : 1), S = b.segs; while (b.i < S.length && t >= S[b.i].t + S[b.i].T) { const e = S[b.i]; if (b.i < N) { lit.set(b.i * 40 + e.peg, now); b.sq = now; if (balls.length < 5) FX.peg(e.v); } b.i++; }
+          if (b.i >= S.length) { balls.splice(balls.indexOf(b), 1); hit = b.r.slot; hitT = now; const m = M[b.r.slot], q = st.getBoundingClientRect(); FX.spark({ x: q.left + x0 + (b.r.slot - N / 2) * sp, y: q.top + y0 + N * sy }, mix(b.r.slot), m >= 3 ? 40 : 10, m >= 3 ? 9 : 4); finish(b.r, true); addHist(lab(m) + '×', m >= 1); continue; }
+          const at = q => { let k = b.i; while (k > 0 && q < S[k].t) k--; const e = S[k], u = Math.max(0, q - e.t); return [x0 + (e.x0 + (e.x1 - e.x0) * u / e.T) * sp, y0 + (e.y0 - e.v * u + G * u * u / 2) * sy - br - pr * .6]; };
+          for (let i = 5; i; i--) { const [x, y] = at(t - i * .022); g.globalAlpha = (1 - i / 6) * .22; g.fillStyle = b.c; g.beginPath(); g.arc(x, y, br * (1 - i * .09), 0, 7); g.fill(); } g.globalAlpha = 1;
+          const [x, y] = at(t), k = Math.max(0, 1 - (now - b.sq) / 110), rx = br * (1 + k * .16), ry = br * (1 - k * .18), gr = g.createRadialGradient(x - br * .35, y - br * .4, br * .1, x, y, br * 1.1); gr.addColorStop(0, '#fff'); gr.addColorStop(.3, b.c); gr.addColorStop(1, b.d); g.shadowColor = b.c; g.shadowBlur = 14; g.fillStyle = gr; g.beginPath(); g.ellipse(x, y + (br - ry), rx, ry, 0, 0, 7); g.fill(); g.shadowBlur = 0;
         }
         const free = !balls.length && !sending; $('#rows').disabled = !free; if (free === $('#risk button').disabled) lock('#risk button', !free);
         if (balls.length || now - hitT < 500) requestAnimationFrame(frame); else on = false;
       };
       load(); segOn('risk', v => { keep.risk = v; load(); }); $('#rows').oninput = e => { keep.rows = +e.target.value; FX.tick(keep.rows - 8); load(); }; const ro = new ResizeObserver(() => { if (!alive()) return ro.disconnect(); if (!on) frame(); }); ro.observe(st);
-      return async () => { if (balls.length + sending > 24) return true; sending++; $('#rows').disabled = true; lock('#risk button', true); const r = await bet('plinko', { rows: keep.rows, risk: keep.risk }); sending--; if (!r) { if (alive()) frame(); return false; } if (!alive()) { eng().landed(r); return false; } balls.push({ r, path: r.path, t: performance.now(), k: -1, c: ['#ff3d8b', '#35c8ff', '#19f5a0', '#ffd34d', '#b98bff'][R() * 5 | 0] }); if (!on) { on = true; frame(); } return true; };
+      return async () => { if (balls.length + sending > 24) return true; sending++; $('#rows').disabled = true; lock('#risk button', true); const r = await bet('plinko', { rows: keep.rows, risk: keep.risk }); sending--; if (!r) { if (alive()) frame(); return false; } if (!alive()) { eng().landed(r); return false; } const c = [['#ff4f9a', '#a3104f'], ['#45ccff', '#0f5fae'], ['#2cf5aa', '#067a55'], ['#ffd34d', '#b36a08'], ['#b98bff', '#5522c8']][R() * 5 | 0]; balls.push({ r, segs: arcs(r.path), i: 0, sq: 0, t: performance.now(), c: c[0], d: c[1] }); if (!on) { on = true; frame(); } return true; };
     },
   },
   /* ===== mines ===== */
@@ -196,7 +262,7 @@ const games = {
   },
 };
 window.Games = {
-  html: id => { const G = games[id]; return `<div class="play g-${id}"><div class="ctl">${G.auto ? seg('mode', [['manual', 'Manual'], ['auto', 'Auto']], 'manual') : ''}<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0" step="any" value="${Store.usd() >= 5 ? 5 : 0}"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button><button type="button" data-free class="free">Free</button></span></label>${G.ctl()}${G.auto ? '<label class="f" for="nb" id="nbw" hidden>Number of bets<input id="nb" type="number" inputmode="numeric" min="1" max="500" value="10"></label>' : ''}<button id="gobet" class="btn go wide big1" type="button">${G.main}</button>${G.more || ''}</div><div class="stage">${G.stage}</div></div><div class="gbar"><a href="#fair">${icon('shield')}Fairness</a><span class="soft small push">${id === 'chicken' ? `House keeps ${+(CONFIG.chickenEdge * 100).toFixed(2)}%` : `House keeps about ${+(CONFIG.edge * 100).toFixed(2)}%`}. Bet $0 to play free.</span></div>`; },
+  html: id => { const G = games[id]; return `<div class="play g-${id}"><div class="ctl">${G.auto ? seg('mode', [['manual', 'Manual'], ['auto', 'Auto']], 'manual') : ''}<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0" step="any" value="${Store.usd() >= 5 ? 5 : 0}"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button><button type="button" data-free class="free">Free</button></span></label>${G.ctl()}${G.auto ? '<label class="f" for="nb" id="nbw" hidden>Number of bets<input id="nb" type="number" inputmode="numeric" min="1" max="500" value="10"></label>' : ''}<button id="gobet" class="btn go wide big1" type="button">${G.main}</button>${G.more || ''}</div><div class="stage">${G.stage}</div></div><div class="gbar"><a href="#fair">${icon('shield')}Fairness</a><span class="soft small push">${id === 'chicken' ? `House keeps ${+(CONFIG.chickenEdge * 100).toFixed(2)}%` : id === 'towers' ? `House keeps ${+(CONFIG.towersEdge * 100).toFixed(2)}%` : id === 'blackjack' ? 'House edge is about 0.7% with good play' : `House keeps about ${+(CONFIG.edge * 100).toFixed(2)}%`}. Most a bet can win: ${usd(CONFIG.maxWin).replace('.00', '')}. $0 bets win nothing.</span></div>`; },
   mount(id) {
     hist.length = 0; const G = games[id], st = $('.stage'), btn = $('#gobet'), alive = () => st.isConnected, act = G.go(st, btn, alive); G.running = false; let mode = 'manual';
     const label = () => { btn.textContent = mode === 'auto' ? (G.running ? 'Stop autobet' : 'Start autobet') : G.main; btn.classList.toggle('stop', G.running); };

@@ -30,6 +30,7 @@ window.FX = {
   setCalm(v) { calm = v; put('casino-calm', v ? '1' : '0'); document.documentElement.classList.toggle('calm', v); },
   setMute(v) { mute = v; put('casino-mute', v ? '1' : '0'); },
   tick: (p = 0) => tone(820 + p * 40, 0, .045, 'square', .02), tap: () => tone(420, 0, .07),
+  peg: v => tone(900 + v * 160 + R() * 120, 0, .05, 'sine', .022),
   gem: n => { const f = 520 * 2 ** (Math.min(n, 20) / 9); tone(f, 0, .16); tone(f * 1.5, .06, .22, 'sine', .05); }, hop: () => tone(300, 0, .13, 'sine', .07, 620),
   horn: () => { tone(370, 0, .3, 'sawtooth', .05); tone(466, 0, .3, 'sawtooth', .05); }, crash: () => { noise(.6, .2, 700); tone(130, 0, .5, 'sawtooth', .07, 40); },
   win: big => [523, 659, 784, 1047, ...(big ? [1319, 1568, 2093] : [])].forEach((f, i) => { tone(f, i * .075, .26); tone(f / 2, i * .075, .26, 'sine', .04); }),
