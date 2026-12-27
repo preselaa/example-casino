@@ -112,18 +112,17 @@ create function app.pairs(a int, b int) returns int language sql immutable as $$
 create function app.plus3(a int, b int, c int) returns int language plpgsql immutable as $$ declare r int[] := array(select x%13 from unnest(array[a,b,c]) x order by 1); fl boolean := a/13 = b/13 and b/13 = c/13; tr boolean := r[1] = r[3]; st boolean := (r[2]=r[1]+1 and r[3]=r[2]+1) or r = '{0,11,12}'; begin return case when tr and fl then 101 when st and fl then 41 when tr then 31 when st then 10 when fl then 6 else 0 end; end $$;
 select app.patch('app.bj_view(jsonb)', '''ins'',d->''ins''', '''ins'',d->''ins'',''side'',d->''side''');
 select app.patch('app.bj_next(uuid,numeric,jsonb)', 'app.settle(b, base * w,', 'app.settle(b, base * w + coalesce((d->>''sp'')::numeric,0),');
-drop function app.bj_start(uuid,uuid,numeric,float8[]);
-create function app.bj_start(uid uuid, b uuid, a numeric, f float8[], o jsonb) returns jsonb language plpgsql as $$
+create function app.bj_deal(uid uuid, b uuid, a numeric, f float8[], o jsonb) returns jsonb language plpgsql as $$
 declare k int[] := array(select floor(z.x*52)::int from unnest(f) with ordinality z(x,ord) order by z.ord); d jsonb; ph text; pp numeric := coalesce((o->>'pp')::numeric,0); t3 numeric := coalesce((o->>'t3')::numeric,0); base numeric := a-pp-t3; r1 int := app.pairs(k[1],k[3]); r2 int := app.plus3(k[1],k[3],k[2]); begin
   if pp = 'NaN' or t3 = 'NaN' or pp < 0 or t3 < 0 or pp <> trunc(pp,2) or t3 <> trunc(t3,2) or base < 0 or (base = 0 and a > 0) then raise exception 'Side bets need a main bet too.'; end if;
   ph := case when k[2]%13 = 0 then 'ins' when app.bj_total(array[k[2],k[4]]) = 21 or app.bj_total(array[k[1],k[3]]) = 21 then 'end' else 'play' end;
   d := jsonb_build_object('k',to_jsonb(k),'i',4,'d',jsonb_build_array(k[2],k[4]),'h',jsonb_build_array(jsonb_build_object('c',jsonb_build_array(k[1],k[3]),'x',1,'done',false)),'a',0,'ins',null,'ph',ph,'base',base,'sp',pp*r1+t3*r2,'side',case when pp+t3 > 0 then jsonb_build_object('pp',pp,'t3',t3,'r1',r1,'r2',r2) end);
   insert into rounds(bet_id,user_id,game,k,data) values (b,uid,'blackjack',0,d);
   if ph = 'ins' then return app.bj_view(d) || jsonb_build_object('done',false); end if; return app.bj_next(b, base, d); end $$;
-select app.patch('play(text,numeric,jsonb)', 'app.bj_start(p.id, b, a, f)', 'app.bj_start(p.id, b, a, f, opts)');
+select app.patch('play(text,numeric,jsonb)', 'app.bj_start(p.id, b, a, f)', 'app.bj_deal(p.id, b, a, f, opts)');
 
 /* ---------- lots of Plinko balls in one go ---------- */
-select app.patch('play(text,numeric,jsonb)', '> 130 then raise', '> (case game when ''plinko'' then 1000 else 130 end) then raise');
+select app.patch('play(text,numeric,jsonb)', '> 130 then raise', '> (case game when ''plinko'' then 1500 else 130 end) then raise');
 create function drop_balls(stake numeric, opts jsonb, n int) returns jsonb language plpgsql security definer set search_path = public as $$ declare o jsonb := '[]'; i int; begin if n is null or n not between 1 and 25 then raise exception 'Drop 1 to 25 balls at a time.'; end if;
   for i in 1..n loop begin o := o || jsonb_build_array(play('plinko', stake, opts)); exception when raise_exception then if i = 1 then raise; end if; return o || jsonb_build_array(jsonb_build_object('stop',sqlerrm)); end; end loop; return o; end $$;
 create function game_data() returns jsonb language sql stable security definer set search_path = public as $$ select t from game_tables $$;
