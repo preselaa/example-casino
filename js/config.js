@@ -6,8 +6,9 @@ window.CONFIG = {
   supabase: { url: 'https://iwjvgbifjyyprndmvwej.supabase.co', key: 'sb_publishable_zWwtGX8U3zbkc8dOXd15Lg_D1YXFNO-' },
   minAge: 21,
   edge: 0.01,
-  welcome: { match: 1, max: 500, playthrough: 20 },
-  cashback: 0.10,
+  welcome: { match: 1, max: 20, playthrough: 100 },
+  refBonus: 10, refMin: 40, // friend deposits refMin, the person who invited them gets refBonus
+  cashback: 0.10, cashCap: 0.001, // share of losses, never more than this share of bets
   // Set exchange rates. With Supabase on, the coins table is used instead.
   coins: [
     { id: 'BTC', name: 'Bitcoin', rate: 49767, dp: 8, nets: ['Bitcoin', 'Lightning'] },
@@ -60,7 +61,7 @@ window.CONFIG = {
   promos: {},
   streak: [{ usd: 0.05 }, { usd: 0.05 }, { usd: 0.1 }, { usd: 0.1 }, { usd: 0.15 }, { usd: 0.2 }, { usd: 0.25 }],
   wheel: [{ usd: 0.05 }, { usd: 0.1 }, { usd: 0.25 }, { usd: 0.05 }, { usd: 0.1 }, { usd: 0.5 }, { usd: 0.05 }, { usd: 0.15 }, { usd: 0.25 }, { usd: 0.05 }, { usd: 0.1 }, { usd: 1 }],
-  dailyUnlock: 50,
+  dailyUnlock: 200,
   withdrawWager: 0.5, // players bet this share of their deposits before they can withdraw
   maxWin: 100000,
 };

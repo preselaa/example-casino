@@ -6,6 +6,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
   const tell = () => subs.forEach(f => f());
   const rpc = async (f, a) => { const { data, error } = await sb.rpc(f, a); if (error) say(error); return data; };
   const refresh = async () => { const n = ++gen, [d, k] = await Promise.all([rpc('me'), rpc('my_packs')]); if (n === gen) { user = { ...d, email, unopened: k.unopened, today: k.today, payout: k.payout, vault: d.vault.map(v => ({ ...v, ...k.cards[v.id] })) }; tell(); } };
+  let flying = 0, timer; const soon = () => { clearTimeout(timer); timer = setTimeout(() => flying ? soon() : user && refresh().catch(() => { }), 700); };
   const call = async (f, a) => { const d = await rpc(f, a); await refresh(); return d; };
   const signedIn = async s => { email = s.user.email; await refresh(); return user; };
   const S = {
@@ -23,17 +24,18 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       tiers = pk.packs.map((p, i) => ({ ...C.packs.find(x => x.id === p.id) || C.packs[i % C.packs.length], id: p.id, name: p.name, price: +p.price, min: +p.min, max: +p.max }));
       styles = pk.styles.map(x => ({ ...x, payback: +x.payback, bands: x.bands.map(b => [b.w, b.lo, b.hi]) }));
       C.coins.forEach(c => { if (k.coins[c.id]) c.rate = +k.coins[c.id]; });
-      Object.assign(C, { edge: +s.house_edge, chickenEdge: +s.chicken_edge, towersEdge: +s.towers_edge, dailyUnlock: +s.daily_unlock, maxWin: +s.max_win, plinko: k.plinko, cashback: +s.cashback, welcome: { match: +s.match_rate, max: +s.match_max, playthrough: s.match_playthrough }, streak: k.streak, wheel: k.wheel, levels: k.levels.map((l, i) => ({ ...C.levels[i], name: l.name, at: +l.at_usd, reward: +l.reward_usd })) });
+      Object.assign(C, { edge: +s.house_edge, chickenEdge: +s.chicken_edge, towersEdge: +s.towers_edge, dailyUnlock: +s.daily_unlock, maxWin: +s.max_win, plinko: k.plinko, cashback: +s.cashback, refBonus: +s.ref_bonus, refMin: +s.ref_min, welcome: { match: +s.match_rate, max: +s.match_max, playthrough: s.match_playthrough }, streak: k.streak, wheel: k.wheel, levels: k.levels.map((l, i) => ({ ...C.levels[i], name: l.name, at: +l.at_usd, reward: +l.reward_usd })) });
       k.prizes.forEach(p => { const x = PRIZES.find(x => x.id === p.id); if (x) { x.price = +p.price; x.name = p.name; } });
       S.CASES = k.cases.map((c, i) => ({ ...local.CASES.find(l => l.id === c.id) || local.CASES[i % 3], id: c.id, name: c.name, cost: +c.cost, items: c.items.map(({ weight, usd, packs, prize }) => ({ w: +weight, usd, packs, prize })) }));
       const { data } = await sb.auth.getSession(); if (data.session) try { await signedIn(data.session); } catch { await sb.auth.signOut(); }
       S.ready = true;
     },
     /* ----- accounts ----- */
-    async signUp({ email: e, name, password, adult }) {
+    async signUp({ email: e, name, password, adult, ref = '' }) {
+      ref = ref.trim(); if (ref && !await rpc('ref_ok', { code: ref })) throw new Error('That referral code doesn’t exist. Check it or leave it empty.');
       e = e.trim(); name = name.trim(); local.checkSignUp({ email: e, name, password, adult });
       if (!await rpc('username_free', { name })) throw new Error('That username is taken. Try another.');
-      const { data, error } = await sb.auth.signUp({ email: e, password, options: { data: { username: name, adult: true }, emailRedirectTo: location.origin + location.pathname } }); if (error) say(error);
+      const { data, error } = await sb.auth.signUp({ email: e, password, options: { data: { username: name, adult: true, ref }, emailRedirectTo: location.origin + location.pathname } }); if (error) say(error);
       return data.session ? signedIn(data.session) : null; // null: they must confirm by email first
     },
     async logIn({ email: e, password }) { const { data, error } = await sb.auth.signInWithPassword({ email: e.trim(), password }); if (error) say(/invalid login/i.test(error.message) ? { message: "That email and password don't match an account." } : error); return signedIn(data.session); },
@@ -44,9 +46,14 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
     /* ----- wallet ----- */
     setCoin: c => call('set_coin', { c }), startPayment: ({ coin, net, usd }) => rpc('start_payment', { c: coin, net, amount: usd }), payments: () => rpc('my_payments'), cancelPayment: pid => rpc('cancel_payment', { pid }), refresh: () => refresh(),
     prices: async () => { const p = await rpc('prices'); C.coins.forEach(c => { if (p.coins[c.id]) c.rate = +p.coins[c.id].usd; }); return p; },
-    withdraw: ({ coin, net, usd }) => call('play_withdraw', { c: coin, net, amount: usd }),
+    withdraw: ({ coin, net, usd, address }) => call('play_withdraw', { c: coin, net, amount: usd, addr: address }), refs: () => rpc('my_refs'),
     /* ----- games ----- */
-    async play(game, stake, opts = {}) { const r = await rpc('play', { game, stake, opts }); if (r.pay) S.hold[r.coin] = (S.hold[r.coin] || 0) + r.pay; try { await refresh(); } catch { } return r; },
+    async play(game, stake, opts = {}) {
+      if (game === 'plinko') { // many balls at once: update the balance here and sync with the server when it goes quiet
+        gen++; flying++; let r; try { r = await rpc('play', { game, stake, opts }); } finally { flying--; gen++; soon(); }
+        if (user) { user.bal[r.coin] = (user.bal[r.coin] || 0) + (r.pay - Math.round(stake * 100) / 100) / local.coin(r.coin).rate; if (r.unlocked > 0) user.bonus = null; } if (r.pay) S.hold[r.coin] = (S.hold[r.coin] || 0) + r.pay; tell(); return r;
+      }
+      const r = await rpc('play', { game, stake, opts }); if (r.pay) S.hold[r.coin] = (S.hold[r.coin] || 0) + r.pay; try { await refresh(); } catch { } return r; },
     landed(r) { if (r.pay) S.hold[r.coin] = Math.max(0, S.hold[r.coin] - r.pay); tell(); },
     minesOpen: async cell => { const r = await rpc('mines_open', { cell }); if (r.done) await refresh(); return r; }, minesCash: () => call('mines_cash'),
     towersPick: async col => { const r = await rpc('towers_pick', { col }); if (r.done) await refresh(); return r; }, towersCash: () => call('towers_cash'),
@@ -56,7 +63,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
     /* ----- rewards ----- */
     buyPacks: (tid, pull = 'normal', qty = 1) => call('buy_packs', { tid, pull, qty }), openPacks: ids => call('open_packs', { ids }), swapMany: ids => call('swap_items', { ids }), today: () => +(user?.today || 0), payout: () => user?.payout || { need: 0, done: 0, dep: 0, ok: false }, openPack: (pack, slot) => call('open_pack', { pack, slot }), deal: (...a) => local.deal.apply(S, a), openCase: cid => call('open_case', { cid }), redeem: pid => call('redeem', { pid }), swap: id => call('swap_items', { ids: [id] }),
     streak: () => user ? user.streak : { n: 0, ready: false }, claimStreak: () => call('claim_streak'), wheelReady: () => !!user?.wheelReady, spinWheel: () => call('spin_wheel'),
-    cashback: () => user ? { usd: Math.round(Math.max(0, user.loss) * C.cashback * 100) / 100, next: user.cashAt + 6048e5 } : { usd: 0, next: 0 }, claimCashback: () => call('claim_cashback'),
+    cashback: () => user ? { usd: +user.cash, next: user.cashAt + 6048e5 } : { usd: 0, next: 0 }, claimCashback: () => call('claim_cashback'),
     claimLevel: async lv => ({ usd: +await call('claim_level', { lv }) }), promo: promo_code => call('use_promo', { promo_code }),
     setClient: s => call('set_client_seed', { s }), rotate: () => call('rotate_seed'), setLimit: n => call('set_limit', { n: Math.floor(n) || 0 }), takeBreak: hours => call('take_break', { hours }),
   };

@@ -197,7 +197,7 @@ const games = {
   },
   /* ===== plinko ===== */
   plinko: {
-    auto: 480, main: 'Drop ball',
+    auto: 480, rate: true, main: 'Drop ball',
     ctl: () => `<div class="f">Risk${seg('risk', RISK, keep.risk)}</div><label class="f" for="rows"><span class="row">Rows<b class="push num" id="rn">${keep.rows}</b></span><input id="rows" class="rng" type="range" min="8" max="16" value="${keep.rows}"></label><p class="soft small" id="pi"></p>`,
     stage: '<canvas></canvas><div class="hist"></div>',
     go(st, btn, alive) {
@@ -212,18 +212,18 @@ const games = {
         const bh = Math.max(24, Math.min(36, sp * .8)); g.textAlign = 'center'; g.textBaseline = 'middle';
         M.forEach((m, i) => { const k = i === hit ? Math.max(0, 1 - (now - hitT) / 420) : 0, x = x0 + (i - N / 2) * sp, y = y0 + (N - .35) * sy + 8 + Math.sin(k * 3.14) * 11, c = mix(i); if (k) { g.shadowColor = c; g.shadowBlur = 30 * k; } g.fillStyle = c; g.beginPath(); g.roundRect(x - sp * .46, y, sp * .92, bh, 6); g.fill(); g.shadowBlur = 0; g.fillStyle = '#0005'; g.beginPath(); g.roundRect(x - sp * .46, y + bh - 4, sp * .92, 4, [0, 0, 6, 6]); g.fill(); g.fillStyle = '#23103f'; const t = lab(m); g.font = `800 ${Math.min(14, sp * .92 / Math.max(2.1, t.length * .64))}px Onest,sans-serif`; g.fillText(t, x, y + bh / 2 - 1); });
         g.textBaseline = 'alphabetic';
-        for (const b of [...balls]) {
-          const t = (now - b.t) / 1000 * (FX.calm ? 6 : 1), S = b.segs; while (b.i < S.length && t >= S[b.i].t + S[b.i].T) { const e = S[b.i]; if (b.i < N) { lit.set(b.i * 40 + e.peg, now); b.sq = now; if (balls.length < 5) FX.peg(e.v); } b.i++; }
-          if (b.i >= S.length) { balls.splice(balls.indexOf(b), 1); hit = b.r.slot; hitT = now; const m = M[b.r.slot], q = st.getBoundingClientRect(); FX.spark({ x: q.left + x0 + (b.r.slot - N / 2) * sp, y: q.top + y0 + N * sy }, mix(b.r.slot), m >= 3 ? 40 : 10, m >= 3 ? 9 : 4); finish(b.r, true); addHist(lab(m) + '×', m >= 1); continue; }
+        const busy = balls.length > 12; for (const b of [...balls]) {
+          const t = (now - b.t) / 1000 * (FX.calm ? 6 : 1.2), S = b.segs; while (b.i < S.length && t >= S[b.i].t + S[b.i].T) { const e = S[b.i]; if (b.i < N) { lit.set(b.i * 40 + e.peg, now); b.sq = now; if (balls.length < 5) FX.peg(e.v); } b.i++; }
+          if (b.i >= S.length) { balls.splice(balls.indexOf(b), 1); hit = b.r.slot; hitT = now; const m = M[b.r.slot], q = st.getBoundingClientRect(); FX.spark({ x: q.left + x0 + (b.r.slot - N / 2) * sp, y: q.top + y0 + N * sy }, mix(b.r.slot), m >= 3 ? 40 : busy ? 4 : 10, m >= 3 ? 9 : 4); finish(b.r, true); addHist(lab(m) + '×', m >= 1); continue; }
           const at = q => { let k = b.i; while (k > 0 && q < S[k].t) k--; const e = S[k], u = Math.max(0, q - e.t); return [x0 + (e.x0 + (e.x1 - e.x0) * u / e.T) * sp, y0 + (e.y0 - e.v * u + G * u * u / 2) * sy - br - pr * .6]; };
-          for (let i = 5; i; i--) { const [x, y] = at(t - i * .022); g.globalAlpha = (1 - i / 6) * .22; g.fillStyle = b.c; g.beginPath(); g.arc(x, y, br * (1 - i * .09), 0, 7); g.fill(); } g.globalAlpha = 1;
-          const [x, y] = at(t), k = Math.max(0, 1 - (now - b.sq) / 110), rx = br * (1 + k * .16), ry = br * (1 - k * .18), gr = g.createRadialGradient(x - br * .35, y - br * .4, br * .1, x, y, br * 1.1); gr.addColorStop(0, '#fff'); gr.addColorStop(.3, b.c); gr.addColorStop(1, b.d); g.shadowColor = b.c; g.shadowBlur = 14; g.fillStyle = gr; g.beginPath(); g.ellipse(x, y + (br - ry), rx, ry, 0, 0, 7); g.fill(); g.shadowBlur = 0;
+          for (let i = busy ? 0 : 5; i; i--) { const [x, y] = at(t - i * .022); g.globalAlpha = (1 - i / 6) * .22; g.fillStyle = b.c; g.beginPath(); g.arc(x, y, br * (1 - i * .09), 0, 7); g.fill(); } g.globalAlpha = 1;
+          const [x, y] = at(t), k = Math.max(0, 1 - (now - b.sq) / 110), rx = br * (1 + k * .16), ry = br * (1 - k * .18), gr = g.createRadialGradient(x - br * .35, y - br * .4, br * .1, x, y, br * 1.1); gr.addColorStop(0, '#fff'); gr.addColorStop(.3, b.c); gr.addColorStop(1, b.d); if (!busy) { g.shadowColor = b.c; g.shadowBlur = 14; } g.fillStyle = gr; g.beginPath(); g.ellipse(x, y + (br - ry), rx, ry, 0, 0, 7); g.fill(); g.shadowBlur = 0;
         }
         const free = !balls.length && !sending; $('#rows').disabled = !free; if (free === $('#risk button').disabled) lock('#risk button', !free);
         if (balls.length || now - hitT < 500) requestAnimationFrame(frame); else on = false;
       };
       load(); segOn('risk', v => { keep.risk = v; load(); }); $('#rows').oninput = e => { keep.rows = +e.target.value; FX.tick(keep.rows - 8); load(); }; const ro = new ResizeObserver(() => { if (!alive()) return ro.disconnect(); if (!on) frame(); }); ro.observe(st);
-      return async () => { if (balls.length + sending > 24) return true; sending++; $('#rows').disabled = true; lock('#risk button', true); const r = await bet('plinko', { rows: keep.rows, risk: keep.risk }); sending--; if (!r) { if (alive()) frame(); return false; } if (!alive()) { eng().landed(r); return false; } const c = [['#ff4f9a', '#a3104f'], ['#45ccff', '#0f5fae'], ['#2cf5aa', '#067a55'], ['#ffd34d', '#b36a08'], ['#b98bff', '#5522c8']][R() * 5 | 0]; balls.push({ r, segs: arcs(r.path), i: 0, sq: 0, t: performance.now(), c: c[0], d: c[1] }); if (!on) { on = true; frame(); } return true; };
+      return async () => { if (balls.length + sending > 90 || sending > 14) return 'full'; sending++; $('#rows').disabled = true; lock('#risk button', true); const r = await bet('plinko', { rows: keep.rows, risk: keep.risk }); sending--; if (!r) { if (alive()) frame(); return false; } if (!alive()) { eng().landed(r); return false; } const c = [['#ff4f9a', '#a3104f'], ['#45ccff', '#0f5fae'], ['#2cf5aa', '#067a55'], ['#ffd34d', '#b36a08'], ['#b98bff', '#5522c8']][R() * 5 | 0]; balls.push({ r, segs: arcs(r.path), i: 0, sq: 0, t: performance.now(), c: c[0], d: c[1] }); if (!on) { on = true; frame(); } return true; };
     },
   },
   /* ===== mines ===== */
@@ -262,17 +262,20 @@ const games = {
   },
 };
 window.Games = {
-  html: id => { const G = games[id]; return `<div class="play g-${id}"><div class="ctl">${G.auto ? seg('mode', [['manual', 'Manual'], ['auto', 'Auto']], 'manual') : ''}<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0" step="any" value="${Store.usd() >= 5 ? 5 : 0}"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button><button type="button" data-free class="free">Free</button></span></label>${G.ctl()}${G.auto ? '<label class="f" for="nb" id="nbw" hidden>Number of bets<input id="nb" type="number" inputmode="numeric" min="1" max="500" value="10"></label>' : ''}<button id="gobet" class="btn go wide big1" type="button">${G.main}</button>${G.more || ''}</div><div class="stage">${G.stage}</div></div><div class="gbar"><a href="#fair">${icon('shield')}Fairness</a><span class="soft small push">${id === 'chicken' ? `House keeps ${+(CONFIG.chickenEdge * 100).toFixed(2)}%` : id === 'towers' ? `House keeps ${+(CONFIG.towersEdge * 100).toFixed(2)}%` : id === 'blackjack' ? 'House edge is about 0.7% with good play' : `House keeps about ${+(CONFIG.edge * 100).toFixed(2)}%`}. Most a bet can win: ${usd(CONFIG.maxWin).replace('.00', '')}. $0 bets win nothing.</span></div>`; },
+  html: id => { const G = games[id]; return `<div class="play g-${id}"><div class="ctl">${G.auto ? seg('mode', [['manual', 'Manual'], ['auto', 'Auto']], 'manual') : ''}<label class="f" for="stake"><span class="row">Bet amount<span class="push soft small" id="have"></span></span><span class="amt"><input id="stake" type="number" inputmode="decimal" min="0" step="any" value="${Store.usd() >= 5 ? 5 : 0}"><button type="button" data-m=".5" aria-label="Half">½</button><button type="button" data-m="2" aria-label="Double">2×</button><button type="button" data-free class="free">Free</button></span></label>${G.ctl()}${G.auto ? '<label class="f" for="nb" id="nbw" hidden>Number of bets<input id="nb" type="number" inputmode="numeric" min="0" value="0"><span class="soft small">0 keeps going until you stop.</span></label>' : ''}${G.rate ? '<label class="f" for="bps" id="bpsw" hidden><span class="row">Balls per second<b class="push num" id="bpsn">3</b></span><input id="bps" class="rng" type="range" min="1" max="10" value="3"></label>' : ''}<button id="gobet" class="btn go wide big1" type="button">${G.main}</button>${G.more || ''}</div><div class="stage">${G.stage}</div></div><div class="gbar"><a href="#fair">${icon('shield')}Fairness</a><span class="soft small push">${id === 'chicken' ? `House keeps ${+(CONFIG.chickenEdge * 100).toFixed(2)}%` : id === 'towers' ? `House keeps ${+(CONFIG.towersEdge * 100).toFixed(2)}%` : id === 'blackjack' ? 'House edge is about 0.7% with good play' : `House keeps about ${+(CONFIG.edge * 100).toFixed(2)}%`}. Most a bet can win: ${usd(CONFIG.maxWin).replace('.00', '')}. $0 bets win nothing.</span></div>`; },
   mount(id) {
     hist.length = 0; const G = games[id], st = $('.stage'), btn = $('#gobet'), alive = () => st.isConnected, act = G.go(st, btn, alive); G.running = false; let mode = 'manual';
     const label = () => { btn.textContent = mode === 'auto' ? (G.running ? 'Stop autobet' : 'Start autobet') : G.main; btn.classList.toggle('stop', G.running); };
     btn.onclick = async () => {
       if (mode !== 'auto') return act(); if (G.running) { G.running = false; label(); return; }
-      G.running = true; label(); let n = Math.max(1, Math.min(500, Math.floor(+$('#nb').value) || 1)); lock('#mode button', true);
-      while (G.running && n > 0 && alive()) { if (await act() === false) break; n--; if (alive()) $('#nb').value = Math.max(1, n); await wait(G.auto); }
+      G.running = true; label(); let n = Math.floor(+$('#nb').value) || 0; if (n <= 0) n = Infinity; const count = () => { if (alive() && n < Infinity) $('#nb').value = Math.max(0, n); }; lock('#mode button', true);
+      if (G.rate) { // drops on a steady beat, without waiting for the last ball
+        let next = performance.now(); while (G.running && n > 0 && alive()) { act().then(x => { if (x === false) G.running = false; if (x === 'full') { n++; count(); } }); n--; count(); next = Math.max(next + 1000 / +$('#bps').value, performance.now()); await new Promise(r => setTimeout(r, next - performance.now())); }
+      } else while (G.running && n > 0 && alive()) { if (await act() === false) break; n--; count(); await wait(G.auto); }
       G.running = false; if (alive()) { label(); lock('#mode button', false); }
     };
-    if (G.auto) segOn('mode', v => { mode = v; $('#nbw').hidden = v !== 'auto'; label(); });
+    if (G.auto) segOn('mode', v => { mode = v; $('#nbw').hidden = v !== 'auto'; if (G.rate) $('#bpsw').hidden = v !== 'auto'; label(); });
+    if (G.rate) $('#bps').oninput = e => { $('#bpsn').textContent = e.target.value; FX.tick(+e.target.value); };
     const have = () => { const h = $('#have'); if (h) h.textContent = Store.user ? usd(Store.usd()) : 'Free play'; }; have(); this.have = have;
     $('.amt').addEventListener('click', e => { const m = e.target.dataset.m; if ('free' in e.target.dataset) { $('#stake').value = 0; FX.tap(); } if (m) { $('#stake').value = Math.round(stake() * m * 100) / 100; FX.tap(); } });
   },
