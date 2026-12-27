@@ -1,6 +1,6 @@
 # Your Casino
 
-Accounts, balances, odds and game results run on Supabase. **All money is play money.** There is no build step: host the folder as it is.
+Accounts, balances, odds and game results run on Supabase. There is no build step: host the folder as it is.
 
 | File | What it does |
 | --- | --- |
@@ -9,11 +9,12 @@ Accounts, balances, odds and game results run on Supabase. **All money is play m
 | `js/art.js` | All game, prize and card art |
 | `js/store-supabase.js` | Live accounts, bets and rewards |
 | `js/store.js` | The same thing kept in the browser, used when Supabase is not set |
+| `js/tables.js`, `js/more.js`, `js/games2.js` | Payouts, rules and screens for the newer games and slots |
 | `js/games.js` | Animates Cross the Road, Blackjack, Towers, Crash, Plinko, Mines and Dice |
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
 | `js/images.js` | Swap in your own pictures |
-| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `07` in order |
+| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `09` in order |
 
 ## Using your own pictures
 
@@ -37,7 +38,7 @@ A $0 bet plays the full game with no risk and pays nothing. Visitors can do this
 
 ## Balances and payments
 
-Players can't add balance themselves. The payment page makes a request with a live price, a 30 minute timer and an example address that can't receive crypto. Only the project owner can credit someone, in the Supabase SQL Editor:
+Players can't add balance themselves. The payment page makes a request with a live price, a 15 minute timer and an example address that can't receive crypto. Only the project owner can credit someone, in the Supabase SQL Editor:
 
 ```sql
 select id, usd, coin, status from payments where status = 'waiting';

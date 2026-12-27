@@ -63,5 +63,5 @@ window.CONFIG = {
   wheel: [{ usd: 0.05 }, { usd: 0.1 }, { usd: 0.25 }, { usd: 0.05 }, { usd: 0.1 }, { usd: 0.5 }, { usd: 0.05 }, { usd: 0.15 }, { usd: 0.25 }, { usd: 0.05 }, { usd: 0.1 }, { usd: 1 }],
   dailyUnlock: 200,
   withdrawWager: 0.5, // players bet this share of their deposits before they can withdraw
-  maxWin: 100000,
+  maxWin: 100000, maxBet: 1000,
 };
