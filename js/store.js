@@ -26,7 +26,7 @@ const blank = (email, name) => ({ id: uid(), email, name, created: Date.now(), c
 const newFair = async () => { const server = Fair.seed(); return { server, hash: await Fair.sha(server), client: Fair.seed(6), nonce: 0, last: null }; };
 const random = async (u, n) => { const f = u.fair, nonce = f.nonce++; return { floats: await Fair.floats(f.server, f.client, nonce, n), nonce }; };
 
-const pay = (u, id, amount) => { const b = u.bets.find(b => b.id === id), p = b?.stake > 0 ? Math.min(C.maxWin, money(amount)) : 0; /* a $0 bet always pays $0 */ if (b) b.pay = p; credit(u, p, b?.coin); u.loss -= p; return p; };
+const pay = (u, id, amount) => { const b = u.bets.find(b => b.id === id), p = b?.stake > 0 ? Math.min(C.maxWin, Math.floor(amount * 100 + 1e-6) / 100) : 0; /* a $0 bet always pays $0 */ if (b) b.pay = p; credit(u, p, b?.coin); u.loss -= p; return p; };
 const sync = u => {
   const r = u.open?.crash; if (!r) return null; const t = (Date.now() - r.t) / 1000, m = Math.exp(Math.min(100, t * .16)), end = out => { delete u.open.crash; return { done: true, id: r.id, point: r.point, out, pay: pay(u, r.id, r.stake * (out || 0)) }; };
   return r.auto && r.auto <= r.point && m >= r.auto ? end(r.auto) : m >= r.point ? end(null) : { done: false, id: r.id, elapsed: t };
@@ -202,6 +202,7 @@ window.Store = {
   redeem(id) { const u = need(), p = PRIZES.find(p => p.id === id); this._charge(u, p.price, 'Prize', p.name); this._keep(u, id); save(); },
   swapMany(ids) { return { usd: ids.reduce((s, i) => s + this.swap(i).usd, 0) }; },
   payout() { const u = me(), dep = u ? u.tx.filter(t => t.type === 'Deposit').reduce((s, t) => s + t.usd, 0) : 0, done = u ? u.bets.reduce((s, b) => s + b.stake, 0) : 0, need = money(dep * C.withdrawWager); return { dep, need, done, ok: dep > 0 && done >= need }; },
+  refs: async () => ({ joined: 0, paid: 0, list: [] }), refOk: async () => true,
   today: () => me() ? me().bets.filter(b => today(b.t) === today()).reduce((s, b) => s + b.stake, 0) : 0,
   swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0) return { usd: 0 }; const usd = money(u.vault[i].usd || 0); credit(u, usd); log(u, 'Card sale', usd, u.coin, 'Sold from vault'); u.vault.splice(i, 1); save(); return { usd }; },
 
@@ -210,7 +211,7 @@ window.Store = {
   claimStreak() { const u = need(), s = this.streak(); if (this.today() < C.dailyUnlock) fail(`Bet $${C.dailyUnlock} today to unlock this.`); if (!s.ready) fail('You already opened today’s chest. Come back tomorrow.'); const r = C.streak[s.n]; u.streak = { n: s.n + 1, day: today() }; grant(u, r, 'Daily chest'); save(); return r; },
   wheelReady: () => !!me() && me().wheelDay !== today(),
   async spinWheel() { const u = need(); if (this.today() < C.dailyUnlock) fail(`Bet $${C.dailyUnlock} today to unlock this.`); if (u.wheelDay === today()) fail('You already spun today. The wheel resets at midnight.'); u.wheelDay = today(); const { floats } = await random(u, 1), i = Math.floor(floats[0] * C.wheel.length); grant(u, C.wheel[i], 'Daily wheel'); save(); return i; },
-  cashback() { const u = me(); return u ? { usd: money(Math.max(0, u.loss) * C.cashback), next: u.cashAt + 7 * DAY } : { usd: 0, next: 0 }; },
+  cashback() { const u = me(); return u ? { usd: money(Math.min(Math.max(0, u.loss) * C.cashback, u.bets.reduce((s, b) => s + b.stake, 0) * C.cashCap)), next: u.cashAt + 7 * DAY } : { usd: 0, next: 0 }; },
   claimCashback() { const u = need(), c = this.cashback(); if (c.next > Date.now()) fail('Cashback pays once a week.'); if (c.usd < 0.01) fail('No losses to pay back right now.'); credit(u, c.usd); log(u, 'Bonus', c.usd, u.coin, 'Weekly cashback'); u.loss = 0; u.cashAt = Date.now(); save(); return c.usd; },
   claimLevel(i) { const u = need(); if (level(u) < i || u.claimed.includes(i)) fail("That level reward isn't ready."); u.claimed.push(i); const r = { usd: C.levels[i].reward }; grant(u, r, C.levels[i].name + ' level'); save(); return r; },
   promo(code) { const u = need(), k = code.trim().toUpperCase(), r = Object.hasOwn(C.promos, k) ? C.promos[k] : null; if (!r) fail("That code isn't valid. Check the spelling."); if (u.promos.includes(k)) fail('You already used that code.'); u.promos.push(k); grant(u, r, 'Code ' + k); save(); return r; },
