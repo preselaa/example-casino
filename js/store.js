@@ -22,8 +22,6 @@ const grant = (u, r, why) => {
 };
 const level = u => C.levels.reduce((a, l, i) => u.xp >= l.at ? i : a, 0);
 const sum = u => Object.entries(u.bal).reduce((s, [k, v]) => s + v * cfg(k).rate, 0);
-const rarity = { common: 60, uncommon: 26, rare: 10, epic: 3.4, legendary: 0.6 };
-const worth = { common: 120, uncommon: 300, rare: 1200, epic: 4000, legendary: 25000 };
 const blank = (email, name) => ({ id: uid(), email, name, created: Date.now(), coin: 'BTC', bal: {}, points: C.startPoints, packs: 1, xp: 0, bonus: null, firstDeposit: false, streak: { n: 0, day: null }, wheelDay: null, loss: 0, cashAt: 0, claimed: [0], promos: [], vault: [], bets: [], tx: [], limit: null, breakUntil: 0 });
 const newFair = async () => { const server = Fair.seed(); return { server, hash: await Fair.sha(server), client: Fair.seed(6), nonce: 0, last: null }; };
 const random = async (u, n) => { const f = u.fair, nonce = f.nonce++; return { floats: await Fair.floats(f.server, f.client, nonce, n), nonce }; };
@@ -35,8 +33,9 @@ const sync = u => {
 };
 
 window.Store = {
+  packTiers: () => C.packs.map(p => ({ ...p, odds: C.packOdds.map(([rarity, w, x]) => ({ rarity, w, usd: money(p.price * x) })) })),
   init: async () => { },
-  RARITY: rarity, WORTH: worth, PACK_COST: 1500,
+  ready: true,
   CASES: [
     { id: 'starter', name: 'Starter case', cost: 2000, a: '#12c98a', b: '#056a63', items: [{ w: 45, points: 800 }, { w: 30, points: 1800 }, { w: 14, usd: 3 }, { w: 9.5, packs: 2 }, { w: 1.5, prize: 'sealed' }] },
     { id: 'tech', name: 'Tech case', cost: 9000, a: '#2f8bff', b: '#1733b8', items: [{ w: 50, points: 4000 }, { w: 30, points: 8000 }, { w: 13.5, prize: 'buds' }, { w: 4.5, prize: 'headset' }, { w: 1.6, prize: 'console' }, { w: 0.4, prize: 'phone' }] },
@@ -78,7 +77,7 @@ window.Store = {
       [['Deposit', 250, 'USDT', 'Tron'], ['Deposit', 620, 'BTC', 'Bitcoin'], ['Withdrawal', -120, 'SOL', 'Solana']].forEach((x, i) => u.tx.push({ id: uid(), t: Date.now() - (i + 1) * DAY * .7, type: x[0], usd: x[1], coin: x[2], note: x[3], status: 'Complete' }));
       [['crash', 20, 47], ['mines', 10, 0], ['plinko', 5, 20], ['dice', 25, 49.5], ['crash', 15, 0]].forEach((x, i) => u.bets.push({ id: uid(), t: Date.now() - (i + 1) * 36e5, game: x[0], stake: x[1], pay: x[2], coin: 'BTC' }));
       const slab = PRIZES.find(p => p.id === 'slab');
-      u.vault.push({ id: uid(), kind: 'prize', ref: 'slab', name: slab.name, worth: slab.pts * .8, state: 'Kept' }, { id: uid(), kind: 'card', ref: 'Emberfox', name: 'Emberfox', rarity: 'uncommon', worth: 300, state: 'Kept' });
+      u.vault.push({ id: uid(), kind: 'prize', ref: 'slab', name: slab.name, worth: slab.pts * .8, state: 'Kept' }, { id: uid(), kind: 'card', ref: 'Emberfox', name: 'Emberfox', rarity: 'uncommon', worth: 0, usd: 7, tier: 'neon', state: 'Kept' });
       mem.users[u.id] = u;
     }
     mem.session = u.id; save(); return u;
@@ -150,13 +149,20 @@ window.Store = {
   async crashCash() { const u = need(), s = sync(u); if (!s || s.done) { save(); return s; } const r = u.open.crash, out = Math.min(r.point, Math.floor(Math.exp((Date.now() - r.t) / 1000 * .16) * 100) / 100); delete u.open.crash; const p = pay(u, r.id, r.stake * out); save(); return { done: true, id: r.id, point: r.point, out, pay: p }; },
 
   /* ----- rewards ----- */
-  async openPack() {
-    const u = need();
-    if (u.packs > 0) u.packs--; else if (u.points >= this.PACK_COST) u.points -= this.PACK_COST; else fail(`A pack costs ${this.PACK_COST.toLocaleString()} points. Play or claim a bonus to earn more.`);
-    const { floats: f } = await random(u, 10), tiers = Object.entries(rarity).map(([k, w]) => ({ k, w }));
-    const cards = [0, 1, 2, 3, 4].map(i => { const k = Fair.pick(f[i * 2], tiers).k, set = CREATURES.filter(c => c.rarity === k), c = set[Math.floor(f[i * 2 + 1] * set.length)]; return { id: uid(), kind: 'card', ref: c.name, name: c.name, rarity: k, worth: worth[k], state: 'Kept' }; }).sort((a, b) => a.worth - b.worth);
-    u.vault.unshift(...cards); save(); return cards;
+  async buyPack(tid, free) {
+    const u = need(), t = this.packTiers().find(t => t.id === tid); u.unopened ||= [];
+    if (u.breakUntil > Date.now()) fail("You're on a break right now.");
+    if (u.unopened.length >= 50) fail('Open some of your waiting packs first.');
+    if (free) { if (u.packs < 1 || tid !== C.packs[0].id) fail('You have no free pack for this one.'); u.packs--; }
+    else {
+      if (t.price > this.usd(u) + 0.004) fail(`Not enough ${u.coin}. Deposit or switch coins.`);
+      u.bal[u.coin] = Math.max(0, u.bal[u.coin] - t.price / cfg(u.coin).rate); u.xp += t.price; u.points += Math.round(t.price * C.pointsPerUsd); log(u, 'Pack', -t.price, u.coin, t.name + ' pack');
+    }
+    const id = uid(); u.unopened.push({ id, tier: tid }); save(); return id;
   },
+  // Ten packs are dealt at once. The one the player picks (slot 0 to 9) decides the card.
+  deal(tid, f, slot) { const t = this.packTiers().find(t => t.id === tid), o = Fair.pick(f[slot * 2], t.odds), set = CREATURES.filter(c => c.rarity === o.rarity), c = set[Math.floor(f[slot * 2 + 1] * set.length)]; return { kind: 'card', ref: c.name, name: c.name, rarity: o.rarity, worth: 0, usd: o.usd, tier: tid, state: 'Kept' }; },
+  async openPack(id, slot) { const u = need(), i = (u.unopened || []).findIndex(p => p.id === id); if (i < 0) fail('That pack is already open.'); const [p] = u.unopened.splice(i, 1), { floats } = await random(u, 20), c = { id: uid(), ...this.deal(p.tier, floats, slot) }; u.vault.unshift(c); save(); return c; },
   async openCase(id) {
     const u = need(), c = this.CASES.find(c => c.id === id);
     if (u.points < c.cost) fail(`This case costs ${c.cost.toLocaleString()} points. You have ${u.points.toLocaleString()}.`);
@@ -170,8 +176,7 @@ window.Store = {
     if (u.points < p.pts) fail(`You need ${(p.pts - u.points).toLocaleString()} more points for this.`);
     u.points -= p.pts; this._keep(u, id); save();
   },
-  swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0 || u.vault[i].state !== 'Kept') return 0; const w = Math.round(u.vault[i].worth); u.points += w; u.vault.splice(i, 1); save(); return w; },
-  swapMany(ids) { return ids.reduce((s, i) => s + this.swap(i), 0); },
+  swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0 || u.vault[i].state !== 'Kept') return { points: 0, usd: 0 }; const r = { points: Math.round(u.vault[i].worth || 0), usd: u.vault[i].usd || 0 }; u.points += r.points; if (r.usd) { credit(u, r.usd); log(u, 'Card sale', r.usd, u.coin, 'Sold from vault'); } u.vault.splice(i, 1); save(); return r; },
   ship(id) { const v = need().vault.find(v => v.id === id); if (v) v.state = 'Shipping requested'; save(); },
 
   /* ----- bonuses ----- */

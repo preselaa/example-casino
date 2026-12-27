@@ -12,7 +12,12 @@ Accounts, balances, odds and game results run on Supabase. **All money is play m
 | `js/games.js` | Animates Crash, Plinko, Mines and Dice |
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
-| `supabase/schema.sql` | The whole backend, for setting up a new project |
+| `js/images.js` | Swap in your own pictures |
+| `supabase/schema.sql`, `supabase/02_packs.sql` | The whole backend. Run both, in that order, to set up a new project |
+
+## Using your own pictures
+
+Upload into `img/`, then add the file to the list in `js/images.js`. Names and sizes are in `img/README.md`.
 
 ## Changing the odds
 
@@ -20,12 +25,14 @@ In the Supabase Table Editor:
 
 - `settings`: house edge (0.01 is 1%), points, pack cost, bet limit, welcome match, cashback
 - `plinko_payouts`: what each Plinko slot pays
-- `card_odds`, `case_items`: chances for packs and cases (the site shows whatever is set here)
+- `pack_tiers`: pack names and prices
+- `pack_odds`: the chance and card value for every pack
+- `case_items`: chances for prize cases (the site shows whatever is set here)
 - `levels`, `daily_rewards`, `promos`, `prizes`, `coins`: rewards, codes, prices and example coin rates
 
 ## Free bets
 
-A $0 bet plays the full game with no risk and pays nothing. Packs and cases have a free practice button.
+A $0 bet plays the full game with no risk and pays nothing. Visitors can do this without an account. Packs and cases have a free try button.
 
 ## Before launch
 

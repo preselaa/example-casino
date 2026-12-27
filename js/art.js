@@ -96,8 +96,8 @@ const B = [
 ];
 const cardArt = b => svg('0 0 120 132', creature(b[2], b[3], b[4]));
 G.find(g => g[0] === 'ember')[5] = `${rays('#ffc83d', 96)}<path d="M8 200c-8-40 22-46 12-84 22 12 22 34 34 38 0-26 14-34 18-56 18 16 14 40 24 54 8-10 6-20 12-30 26 22 34 48 30 78z" fill="#ffc83d" opacity=".55"/><g class="bob"><g transform="translate(12 24) scale(1.05)">${creature(B[4][2], 'fox', 'bush')}</g></g>`;
-window.GAMES = G.map(([id, name, group, a, b, art, play]) => ({ id, name, group, a, b, play: !!play, art: svg('0 0 150 200', art) }));
-window.CREATURES = B.map(b => ({ name: b[0], rarity: b[1], a: b[5], b: b[6], art: cardArt(b) }));
+window.GAMES = G.map(([id, name, group, a, b, drawing, play]) => ({ id, name, group, a, b, play: !!play, art: art(`games/${id}`, svg('0 0 150 200', drawing)) }));
+window.CREATURES = B.map(b => ({ name: b[0], rarity: b[1], a: b[5], b: b[6], art: art(`cards/${b[0].toLowerCase()}`, cardArt(b)) }));
 
 /* ---------- prizes ---------- */
 const P = {
@@ -114,12 +114,12 @@ const P = {
   trip: `<circle cx="60" cy="60" r="48" fill="#35c8ff"/><circle cx="82" cy="38" r="11" fill="#ffe08a"/><path d="M14 74c20-8 30 6 48 0s30 4 45-2A48 48 0 0 1 14 74z" fill="#1560b0"/><path d="M30 88c10-16 44-16 56 0a48 48 0 0 1-56 0z" fill="#ffd98a"/><path d="M54 80c2-16 0-28-4-38" stroke="#8a4316" stroke-width="5" fill="none"/><path d="M50 42c-12-10-24-6-28 4 10-2 18-2 28-4zM50 42c12-12 26-6 28 6-10-4-18-4-28-6zM50 42c-8 6-14 14-12 24 6-6 10-14 12-24zM50 42c8 6 14 12 14 22-8-4-12-12-14-22z" fill="#12c98a"/>`,
   car: `<ellipse cx="60" cy="92" rx="54" ry="6" fill="#0004"/><path d="M6 82c0-14 6-20 22-22 12-16 20-22 36-22 18 0 26 8 36 22 12 2 16 10 16 22z" fill="#ff3d6e"/><path d="M6 82c0-6 1-10 4-14h104c2 4 2 9 2 14z" fill="#b8154a"/><path d="M36 60c8-10 14-14 24-14v14zM65 46c12 0 18 5 25 14H65z" fill="#bff0ff"/><circle cx="32" cy="82" r="13" fill="#1c1236"/><circle cx="32" cy="82" r="6" fill="#dcd9f5"/><circle cx="90" cy="82" r="13" fill="#1c1236"/><circle cx="90" cy="82" r="6" fill="#dcd9f5"/><path d="M104 66h9v5h-9z" fill="#ffe08a"/>`,
 };
-const T = (id, name, type, pts) => ({ id, name, type, pts, art: svg('0 0 120 120', P[id]) });
+const T = (id, name, type, pts) => ({ id, name, type, pts, art: art(`prizes/${id}`, svg('0 0 120 120', P[id])) });
 window.PRIZES = [
   T('buds', 'Wireless earbuds', 'Tech', 18000), T('phone', 'Flagship phone', 'Tech', 110000), T('console', 'Game console', 'Tech', 50000), T('pc', 'Gaming PC', 'Tech', 190000), T('headset', 'Studio headphones', 'Tech', 32000),
   T('watch', 'Dive watch', 'Style', 85000), T('shoe', 'Limited sneakers', 'Style', 24000), T('bag', 'Designer bag', 'Style', 140000),
   T('slab', 'Graded card, mint 10', 'Collectibles', 36000), T('sealed', 'Sealed card box', 'Collectibles', 15000),
   T('trip', 'Beach trip for two', 'Big prizes', 300000), T('car', 'Sports car', 'Big prizes', 4500000),
 ];
-window.packArt = (c1 = '#ff3d8b', c2 = '#5a22e8', n = 7) => `<div class="foil" style="--a:${c1};--b:${c2}"><b>Beast Pack</b><div class="foilart">${CREATURES[n].art}</div><small>5 cards</small></div>`;
+window.packArt = t => art(`packs/${t.id}`, `<span class="foil${t.price >= 100 ? ' lux' : ''}" style="--a:${t.a};--b:${t.b}"><b>${t.name}</b><span class="foilart">${CREATURES[t.beast].art}</span><small>1 card</small></span>`);
 }
