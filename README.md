@@ -13,7 +13,7 @@ Accounts, balances, odds and game results run on Supabase. **All money is play m
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
 | `js/images.js` | Swap in your own pictures |
-| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `07` in order |
+| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `06` in order |
 
 ## Using your own pictures
 
@@ -46,23 +46,6 @@ select app.give_balance('username', 100);
 ```
 
 Prices come from CoinGecko every 2 minutes. If they stop updating, new payment requests are refused.
-
-## Admin dashboard
-
-Open `admin.html`. It shows profit, every bet, players, payouts, deposits, settings and a log of what admins changed. Make someone an admin in the Supabase SQL Editor:
-
-```sql
-select app.make_admin('username');
-select app.remove_admin('username');
-```
-
-The database checks admin access on every action. Use a strong password on admin accounts.
-
-**Deposit addresses:** Admin dashboard > Settings > Deposit addresses, or the `deposit_addresses` table. The "don't send crypto" notice on the payment page is in `js/app.js` and stays until payments are really connected.
-
-## Referrals and bonuses
-
-Every account has a code, and `?ref=CODE` fills it in at sign-up. The referral bonus and first deposit match are locked until they are bet `match_playthrough` times. At 100 times a 1% house edge covers the bonus. Lower numbers can lose money.
 
 ## Before launch
 
