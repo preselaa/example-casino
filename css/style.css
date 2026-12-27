@@ -375,3 +375,5 @@ body{-webkit-user-select:none;user-select:none;caret-color:transparent;cursor:de
 .slotx .swin{position:relative;z-index:1;margin-top:12px;min-height:60px;min-width:min(100%,320px);padding:7px 26px;border-radius:16px;background:#05030fc8;box-shadow:inset 0 0 0 2px #ffc83d88}.stage.bonus .slotx .sg{box-shadow:0 0 0 4px #fff,0 0 0 11px #ff4fa0,0 0 0 16px #ffd34d,0 0 120px #ffd34d}.stage.bonus .scn{animation:hue 4s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
 @media(max-width:700px){.stage:has(.slotx){padding:14px 14px 10px}.slotx .sg{padding:14px 6px 6px;gap:3px}.slotx .sln{inset:14px 6px 6px;width:calc(100% - 12px);height:calc(100% - 20px)}.plate{padding:6px 22px 8px;margin-bottom:-12px}}
 .swin b.idle{font-size:19px;color:#ffe9a8b8;align-self:center}
+.qrb{width:132px;height:132px;flex:none;background:#fff;border-radius:12px;padding:4px}.qrb svg{width:100%;height:100%}.paddr>div:last-child{min-width:0}
+@media(max-width:700px){.qrb{width:112px;height:112px}}

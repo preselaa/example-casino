@@ -14,7 +14,7 @@ Accounts, balances, odds and game results run on Supabase. There is no build ste
 | `js/fair.js` | The maths players use to check results |
 | `js/app.js` | Pages, dialogs, buttons |
 | `js/images.js` | Swap in your own pictures |
-| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `10` in order |
+| `supabase/*.sql` | The whole backend. For a new project, run `schema.sql`, then `02` to `11` in order |
 
 ## Using your own pictures
 
@@ -47,6 +47,14 @@ select app.give_balance('username', 100);
 ```
 
 Prices come from CoinGecko every 2 minutes. If they stop updating, new payment requests are refused.
+
+## Blockchain deposits (test networks)
+
+The database checks each player's address every minute and adds the balance once a payment has enough confirmations. There is no provider and no percentage fee. It runs on Bitcoin testnet4, Ethereum, Base and Arbitrum Sepolia, BNB testnet, Solana devnet and Tron Nile, and only admin accounts get an address.
+
+1. `tools/make-wallet.mjs` makes a test wallet and a list of public addresses. Keep the words file private and never commit it.
+2. Load the public list with `select app.add_pool('btc', '["tb1q..."]');` (also `evm`, `trx`, `sol`).
+3. Run `12_start_watching.sql`.
 
 ## Admin dashboard
 

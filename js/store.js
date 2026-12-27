@@ -202,7 +202,7 @@ window.Store = {
   redeem(id) { const u = need(), p = PRIZES.find(p => p.id === id); this._charge(u, p.price, 'Prize', p.name); this._keep(u, id); save(); },
   swapMany(ids) { return { usd: ids.reduce((s, i) => s + this.swap(i).usd, 0) }; },
   payout() { const u = me(), dep = u ? u.tx.filter(t => t.type === 'Deposit').reduce((s, t) => s + t.usd, 0) : 0, done = u ? u.bets.reduce((s, b) => s + b.stake, 0) : 0, need = money(dep * C.withdrawWager); return { dep, need, done, ok: dep > 0 && done >= need }; },
-  refs: async () => ({ joined: 0, paid: 0, list: [] }), refOk: async () => true,
+  deposits: async () => [], refs: async () => ({ joined: 0, paid: 0, list: [] }), refOk: async () => true,
   today: () => me() ? me().bets.filter(b => today(b.t) === today()).reduce((s, b) => s + b.stake, 0) : 0,
   swap(id) { const u = need(), i = u.vault.findIndex(v => v.id === id); if (i < 0) return { usd: 0 }; const usd = money(u.vault[i].usd || 0); credit(u, usd); log(u, 'Card sale', usd, u.coin, 'Sold from vault'); u.vault.splice(i, 1); save(); return { usd }; },
 

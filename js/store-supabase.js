@@ -45,7 +45,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
     async logOut() { await sb.auth.signOut(); gen++; user = null; tell(); },
     async deleteAccount() { await rpc('delete_me'); await sb.auth.signOut({ scope: 'local' }); gen++; user = null; tell(); },
     /* ----- wallet ----- */
-    setCoin: c => call('set_coin', { c }), startPayment: ({ coin, net, usd }) => rpc('start_payment', { c: coin, net, amount: usd }), payments: () => rpc('my_payments'), cancelPayment: pid => rpc('cancel_payment', { pid }), refresh: () => refresh(),
+    setCoin: c => call('set_coin', { c }), startPayment: ({ coin, net, usd }) => rpc('start_payment', { c: coin, net, amount: usd }), payments: () => rpc('my_payments'), deposits: () => rpc('my_deposits').catch(() => []), cancelPayment: pid => rpc('cancel_payment', { pid }), refresh: () => refresh(),
     prices: async () => { const p = await rpc('prices'); C.coins.forEach(c => { if (p.coins[c.id]) c.rate = +p.coins[c.id].usd; }); return p; },
     withdraw: ({ coin, net, usd, address }) => call('play_withdraw', { c: coin, net, amount: usd, addr: address }), refs: () => rpc('my_refs'),
     /* ----- games ----- */
