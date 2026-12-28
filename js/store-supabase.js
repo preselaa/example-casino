@@ -26,7 +26,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
       sb = supabase.createClient(C.supabase.url, C.supabase.key, { auth: { flowType: 'pkce' } });
       sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') setTimeout(onRecovery); if (ev === 'SIGNED_OUT' && user) { gen++; user = null; setTimeout(tell); } });
       const [k, pk, gd, dn] = await Promise.all([rpc('catalog'), rpc('pack_catalog'), rpc('game_data').catch(() => null), rpc('deposit_nets').catch(() => [])]); S.payNets = dn || []; if (gd) Object.assign(TABLES, gd); else { S.basic = true; GAMES.splice(0, GAMES.length, ...GAMES.filter(g => !Fair.need(g.id) && !['hilo', 'pump', 'poker'].includes(g.id))); } // newer games stay hidden until 08_more_games.sql has run
-      const s = k.settings;
+      const s = k.settings; S.notice = s.notice || ''; S.gamesOff = s.games_off || [];
       tiers = pk.packs.map((p, i) => ({ ...C.packs.find(x => x.id === p.id) || C.packs[i % C.packs.length], id: p.id, name: p.name, price: +p.price, min: +p.min, max: +p.max }));
       styles = pk.styles.map(x => ({ ...x, payback: +x.payback, bands: x.bands.map(b => [b.w, b.lo, b.hi]) }));
       C.coins.forEach(c => { if (k.coins[c.id]) c.rate = +k.coins[c.id]; });
@@ -58,6 +58,7 @@ if (CONFIG.supabase.url && CONFIG.supabase.key) {
     async start2fa() { const { data } = await sb.auth.mfa.listFactors(); for (const f of data?.all || []) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id }); const r = await sb.auth.mfa.enroll({ factorType: 'totp', issuer: C.name, friendlyName: 'App ' + Date.now() }); if (r.error) say(r.error); return { id: r.data.id, uri: r.data.totp.uri, secret: r.data.totp.secret }; },
     finish2fa: (id, code) => tryCode(id, code),
     async stop2fa({ code }) { const f = await factor(); if (!f) return; await tryCode(f.id, code); const { error } = await sb.auth.mfa.unenroll({ factorId: f.id }); if (error) say(error); await sb.auth.refreshSession(); },
+    support: () => rpc('support_list'), supportSend: body => rpc('support_send', { body }),
     /* ----- wallet ----- */
     setCoin: c => call('set_coin', { c }), 
     async startPayment({ coin, net, usd }) { // the server makes the player's own address first, then opens the payment

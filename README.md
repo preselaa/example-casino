@@ -56,7 +56,7 @@ Each player's address is made by the `deposit-address` function the first time t
 
 1. `tools/make-wallet.mjs` makes a test wallet. Keep the words private and never commit them.
 2. `tools/public-keys.mjs` prints the public keys. Put them in `supabase/functions/deposit-address/keys.ts` (see `keys.example.ts`), then deploy the function.
-3. Run `12_start_watching.sql` and `13_addresses_accounts_security.sql`.
+3. Run `12_start_watching.sql`, then `13`, `14` and `15` in order.
 
 ## Admin dashboard
 
@@ -71,6 +71,12 @@ select app.remove_admin('username');
 - Admins can hold withdrawals, a whole account or one payout, pause games, deposits or withdrawals for everyone, and log a player out everywhere.
 - Admins can add up to `settings.admin_daily` of balance a day in total, and never to themselves.
 - Nobody can change deposit addresses or the activity log from the site.
+
+### Withdrawals
+
+Nothing is paid by itself. A withdrawal waits until an admin accepts it, then an admin sends the crypto by hand and pastes the transaction ID. The database refuses to mark one as sent before it was accepted. Declining refunds the player and shows them the reason.
+
+Admin accounts can't be deleted, reset or put on hold from the site. Run `app.remove_admin` first.
 
 ## Referrals and bonuses
 

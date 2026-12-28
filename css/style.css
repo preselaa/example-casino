@@ -395,3 +395,8 @@ body{-webkit-user-select:none;user-select:none;caret-color:transparent;cursor:de
 }
 @media(max-width:380px){#tabs>*{font-size:12px}.me h1{font-size:21px}}
 @media(hover:none){.btn:active,.tile:active,button:active{transform:scale(.97)}}*{-webkit-tap-highlight-color:#0000}button,a{touch-action:manipulation}
+
+/* support, announcements */
+.notice{display:flex;align-items:center;gap:12px;background:#2a1d6b;border:1px solid #6d4dff;border-radius:14px;padding:12px 16px;color:#fff;text-decoration:none}.notice .i{flex:none;color:#ffd34d}.nb{margin-left:auto;background:var(--green);color:#03281b;border-radius:12px;padding:1px 9px;font-size:13px}
+.supp{max-width:760px;width:100%}.chatb{display:grid;gap:12px;align-content:start;height:min(460px,52svh);overflow-y:auto;padding:4px}.chatb div{max-width:82%;justify-self:start}.chatb p{background:var(--panel2);border-radius:16px 16px 16px 4px;padding:10px 14px;overflow-wrap:anywhere;white-space:pre-wrap;margin:0}.chatb small{color:var(--soft);display:block;margin:4px 6px 0}.chatb .me1{justify-self:end}.chatb .me1 p{background:#5a22e8;border-radius:16px 16px 4px 16px}.chatb .me1 small{text-align:right}.chatb>p{background:none!important;padding:0!important}.supp form{flex-wrap:nowrap}.supp input{flex:1;min-width:0;font-size:16px;min-height:50px}
+.supp input{background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:0 16px;color:#fff}.supp .btn{min-height:50px}
